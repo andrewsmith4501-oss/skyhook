@@ -21,6 +21,10 @@ function outfit(kit){
  <path d="M187 218L145 257H165L155 288 196 242H176Z" stroke-width="4" fill="${colorHex(kit.trim)}"/>
  </g></svg>`;
 }
+// The Evening Ledger: a front page, for cutscenes and mission results.
+function frontPage(head,sub,photo){
+ return `<div class="ledger"><header>The Evening Ledger</header><h3>${head}</h3><em>${sub.replace(' By Vera Pike','<br>By Vera Pike')}</em>${photo?`<div class="shot"><i style="background-image:url(art/${photo}.jpg)"></i><u></u></div>`:''}</div>`;
+}
 function hub(page='Story'){
  modal='hub';reset();el('home').hidden=true;el('display').hidden=true;el('dialog3').hidden=true;el('comic').hidden=true;heatGoal=.22;
  const h=el('hq');h.hidden=false;
@@ -33,6 +37,7 @@ function hub(page='Story'){
   <div class="copy">
   <div class="kicker">${complete?(final?'Campaign complete':'Mission clear'):'Mission '+mission2(selected)+' &nbsp; / &nbsp; '+c.district}</div>
   <h2>${complete&&c.finale||(complete&&selected===5?'Lights on':c.title)}</h2>
+  ${complete&&c.paper?frontPage(c.paper[0],c.paper[1]):''}
   <p>${complete?c.end:c.brief}</p>
   ${complete?'':'<p class="hint">'+c.hint+'</p>'}
   <div class="reward">★ &nbsp;${reward}${complete?'':'&nbsp; • &nbsp;'+c.steps.filter(s=>!s.when||s.when[1]===profile.choices[s.when[0]]).length+' steps'}</div>
@@ -54,7 +59,7 @@ function hub(page='Story'){
   <div id="jobs">${profile.jobs.map(j=>{const c=contracts[j.id];return `<div><strong>${c[1]}</strong><span>${c[2]}</span><i><u style="width:${min(100,j.n/c[3]*100)}%"></u></i><em>${min(j.n,c[3])} / ${c[3]} &nbsp; +${c[4]} rep</em></div>`}).join('')}</div>
   <h2 class="second">Comic pages</h2><p>${profile.pages.length===pages.length?'You found every page. Read them in order, like a book.':profile.pages.length+' of '+pages.length+' found. They glow on rooftops across the city. Every fourth page is worth a skill point, '+next+' to go.'}</p>
   <div id="pages">${pages.map(q=>profile.pages.includes(q.id)?`<article><strong>${q.title}</strong><p>${q.text}</p></article>`:`<article class="lost"><strong>${lockIcon} Page ${q.id+1}</strong><p>${zones[zone(q)].toLowerCase().replace(/\b./g,m=>m.toUpperCase())}</p></article>`).join('')}</div>
-  <h2 class="second">Cutscenes</h2><div id="reels">${Object.keys(comics).filter(k=>profile.seen.includes(k)||profile.cleared>=({ending:12,nest:7,vale:10,stairs:12}[k]||+k.slice(6))).map(k=>`<button class="minor" data-reel="${k}">${{ending:'Ending',nest:'Echo’s nest',vale:'Vale',stairs:'The stairs'}[k]||'Mission '+k.slice(6)}</button>`).join('')||'<p>None watched yet.</p>'}</div></div>`;
+  <h2 class="second">Cutscenes</h2><div id="reels">${Object.keys(comics).filter(k=>profile.seen.includes(k)||profile.cleared>=(reelNames[k]?.[1]||+k.slice(6))).map(k=>`<button class="minor" data-reel="${k}">${reelNames[k]?.[0]||'Mission '+k.slice(6)}</button>`).join('')||'<p>None watched yet.</p>'}</div></div>`;
  }else{
   const r=profile.rank,up=ranks[r+1],from=ranks[r][1],pct=up?(profile.rep-from)/(up[1]-from)*100:100;
   content=`<div id="skillsBody"><div class="skillHead"><h2>Skills</h2><button class="minor" id="refund" ${!profile.skills.length?'disabled':''}>Refund all</button></div>

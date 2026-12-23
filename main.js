@@ -5,7 +5,7 @@ try{muted=localStorage.skyhookMuted==='1'}catch{}
 // Prompts name the key you are using: touch, keyboard or controller.
 let device='touch';
 // Radio: short lines in the voice of whoever is on the channel. One at a time, in order.
-const voices={Inez:['#17cfb9','I'],Echo:['#7a5cff','E'],Conductor:['#b8ff2e','C'],Rivet:['#f35616','R'],Sideband:['#24c4c0','S'],Crown:['#8b45e0','K']};
+const voices={Inez:['#17cfb9','I'],Echo:['#7a5cff','E'],Conductor:['#b8ff2e','C'],Rivet:['#f35616','R'],Sideband:['#24c4c0','S'],Crown:['#8b45e0','K'],Skyhook:['#ffc523','★'],'Nana Jo':['#ff8f9c','J'],'Mr. Bell':['#ff9a4a','B'],'Vera Pike':['#d9d2c0','V']};
 let lines=[],lineEnd=0;
 function speak(list){
  if(!list)return;
@@ -47,8 +47,29 @@ function earn(n,label){
  tell(up?'Rank up! '+ranks[profile.rank][0]+' • +1 skill point':label+' • +'+Math.round(n)+' rep',up?3:2.1);
  if(up){note(440,880,.2);setTimeout(()=>note(660,1320,.35),130)}
 }
+// Sound effects you can read. Words burst out where the blow landed.
+let camera=null,wordTime=0,wordTurn=0;
+const bursts=Array.from({length:7},()=>{const b=document.createElement('b');b.className='burst';b.innerHTML='<i></i><span></span>';b.hidden=true;el('signals').after(b);return b});
+const sounds={hit:['WHAP!','THOK!','BIFF!','SMEK!','WHUD!'],ko:['KRAKK!','KRUNCH!','BLAMM!','WHAMM!'],crack:['KRANNG!'],counter:['KA-THOK!'],boom:['BWOOM!'],finisher:['KRAKA-DOOM!'],burst:['FWOOM!'],board:['WHUMP!'],blast:['BOOMF!'],zap:['BZZAKT!'],thrown:['WHOAH!'],nice:['KLANG!','KRUNK!','SNAP!']};
+function burst(name,q,big=0){
+ const set=sounds[name];if(!set||!camera||!comicLook)return;
+ const now=performance.now();if(name==='hit'&&now-wordTime<230)return;
+ const at=camera(q||game.p,name==='nice'?2.6:1.9);if(!(at.depth>1)||at.x<0||at.x>1||at.y<0||at.y>1)return;
+ wordTime=now;const b=bursts[wordTurn++%bursts.length],k=wordTurn%2?1:-1;
+ b.className='burst '+(big?'big':'');b.lastChild.textContent=set[floor(Math.random()*set.length)];b.hidden=false;
+ b.style.left=100*clip(at.x+k*(.09+Math.random()*.07),big?.31:.2,big?.69:.8)+'%';b.style.top=100*clip(at.y-.03-Math.random()*.06,.2,.66)+'%';
+ b.style.setProperty('--turn',(k*(5+Math.random()*9)).toFixed(1)+'deg');void b.offsetWidth;b.classList.add('in');
+}
+// Free roam has company too: a quip going in, and a word from Sam's other life on the way out.
+let chatter=0;
+function banter(done){
+ if(mode!=='roam'||lines.length||lineEnd>0||(chatter++%3===2))return;
+ speak([done?aftermath[floor(chatter/3)%aftermath.length]:['Skyhook',quips[floor(chatter/3)%quips.length]]]);
+}
+const loud={ko:1,crack:1,counter:1,boom:1,finisher:1,burst:1,board:1,blast:1};
 function fx(name,data){
  if(!game)return;
+ if(sounds[name]&&(name!=='nice'||data?.key!=='dodge'))burst(name,Number.isFinite(data?.x)&&name!=='nice'?data:null,loud[name]);
  if(jobKeys[name])job(jobKeys[name]);
  switch(name){
   case 'shot':note(870,116,.23);break;
@@ -56,7 +77,8 @@ function fx(name,data){
   case 'counter':tell('Counter!',.62);note(730,85,.24);break;
   case 'burst':tell('Shockwave!',.72);note(215,37,.4,.3);hiss(.4,900,120,.4);buzz(40);break;
   case 'cache':gems=[...game.found];saveStory();tell('Roof gem • +1 max health');note(560,1300,.34);break;
-  case 'spawn':tell({getaway:'Getaway car on the move',drones:'Drone swarm overhead',bombs:'Three charges, one clock'}[game.kind]||'New crime reported',2.2);note(720,455);break;
+  case 'spawn':tell({getaway:'Getaway car on the move',drones:'Drone swarm overhead',bombs:'Three charges, one clock'}[game.kind]||'New crime reported',2.2);banter();note(720,455);break;
+  case 'noreel':tell('No reel, no swinging. Just walk',1.5);break;
   case 'escaped':tell(game.kind==='bombs'?'Too late. No one was hurt':'They got away',2);note(300,90,.5);break;
   case 'relay':note(450,1190,.3);tell(!game.isStory?'Charge cut':data.people?'Safe!':'Keep going',.9);break;
   case 'part':
@@ -93,6 +115,7 @@ function fx(name,data){
    call('clear');if(game.isStory){award=profile.finish(game.index);profile.mark=null;saveStory();tell(game.index===5?'Power restored':game.index===finalMission?'The city holds':'Mission clear',1);break}
    if(game.kind==='getaway')job('getaway');if(game.kind==='bombs')job('bombs');
    wins=game.wins;saveStory();
+   banter(true);
    earn(game.reward,{getaway:game.perfects>=(game.site.stages?.length||9)?'Flawless getaway':'Getaway stopped',drones:'Skies clear',bombs:'All charges cut'}[game.kind]||'Civilian safe');break;
   case 'hit':note(179,41,.16,.2);hiss(.09,1500,500,.35);buzz(8);break;
   case 'ko':note(179,41,.2,.25);hiss(.16,1200,240,.5);buzz(18);break;
@@ -117,7 +140,7 @@ function fx(name,data){
   case 'down':panel('down');break;
  }
 }
-let quality=1,late=0;
+let quality=1,late=0,pace=.016;
 function size(){
  const w=world.clientWidth||innerWidth,h=world.clientHeight||innerHeight,dpr=min(devicePixelRatio,1.65,1370/max(w,h))*quality;
  world.width=Math.round(w*dpr);world.height=Math.round(h*dpr);
@@ -202,6 +225,7 @@ function hud(project){
  else if(game.hazards.length)tip=prime?'Dodge now!':'Get out of the circles';
  else if(foe?.guard&&d<6&&foe.stun<=.3)tip=prime?'Dodge now!':'Shield up • Counter, dive or finish him';
  else if(game.kind==='bombs'&&game.objective)tip=d>30?'Race to the blue ring • Let go on gold for speed':'Drop into the ring';
+ else if(game.plain)tip='Walk to the blue ring';
  else if(game.objective)tip=game.roof&&target.y-p.y>4&&d<14?'Push into the wall to climb':'Reach the blue ring • Tap the alert to aim';
  else if(q)tip='';
  else if(game.clues)tip=d<12&&abs(target.y-p.y)<5?'Walk into the glowing clue':d<14?'The clue is '+(target.y>p.y?'above':'below')+' you':'Clues left: '+game.clues.length+' • Tap the alert to aim';
@@ -256,7 +280,7 @@ function panel(which){
  text('exit3',mode==='story'&&which!=='error'?'Mission select':'Main menu');
  text('title3',isMap?'City map':pause?modeName()+' paused':down?'Knocked out':race?'Finish!':'3D unavailable');
  el('map3').hidden=!isMap;el('instructions').hidden=!pause;el('outcome').hidden=pause||isMap;
- el('options').hidden=!pause;el('duo').hidden=mode!=='roam'||profile.cleared<8;text('duo','Echo '+(profile.solo?'off':'on'));el('again').hidden=mode==='roam';text('again',mode==='story'?'Start over':'Restart');el('locker').hidden=mode==='story';
+ el('options').hidden=!pause;text('ink3',comicLook?'Comic ink on':'Comic ink off');el('duo').hidden=mode!=='roam'||profile.cleared<8;text('duo','Echo '+(profile.solo?'off':'on'));el('again').hidden=mode==='roam';text('again',mode==='story'?'Start over':'Restart');el('locker').hidden=mode==='story';
  text('continue3',down?(mode==='story'?'Retry from checkpoint':mode==='rush'?'Race again':'Retry crime'):race?'Race again':isMap?'Back to city':'Resume');el('continue3').hidden=which==='error';
  text('volume3',muted?'Sound off':'Sound on');
  if(isMap){text('legend',mode==='rush'?'Teal • You   /   Gold • Next ring':'Teal • You   /   Red • Target   /   Gold • Gems '+game.found.size+'/3');map(el('atlas'),true);el('stations').hidden=mode!=='roam';el('warp').hidden=mode!=='roam'||game.done}
@@ -292,6 +316,7 @@ el('locker').onclick=()=>{el('display').inert=false;hub('Suits')};
 el('exit3').onclick=()=>{if(mode==='story'&&modal!=='error'){el('display').inert=false;selected=min(profile.cleared,finalMission);hub()}else goHome()};
 el('warp').onclick=()=>resume('crime');
 el('continue3').onclick=()=>modal==='race'||modal==='down'&&mode!=='roam'?start3D():resume(modal==='down'?'crime':null);
+el('ink3').onclick=()=>{comicLook=!comicLook;try{localStorage.skyhookLook=comicLook?'comic':'plain'}catch{}text('ink3',comicLook?'Comic ink on':'Comic ink off');if(game&&render)render(game)};
 el('volume3').onclick=()=>{setMuted(!muted);text('volume3',muted?'Sound off':'Sound on');soundIcon();note(440,680)};
 [...el('stations').children].forEach((b,i)=>b.onclick=()=>resume(point((i-1)*90,0,0)));
 function soundIcon(){el('sound').classList.toggle('muted',muted);el('sound').setAttribute('aria-label',muted?'Turn sound on':'Mute sound')}
@@ -396,6 +421,7 @@ function gamepad(dt){
  const lx=dead(pad.axes[2]),ly=dead(pad.axes[3]);if(lx||ly)game.look(lx*dt*2.7,ly*dt*1.7);
 }
 function advance(dt){
+ if(game.flashFrame>0)game.flashFrame-=dt;
  const free=max(0,dt-game.freeze);
  game.freeze=max(0,game.freeze-dt);
  const sim=free-min(game.slow,free)*.66;
@@ -416,7 +442,9 @@ function tick(time){
   }
   if(k.KeyQ||k.KeyE)game.look((k.KeyE?1:-1)*dt*2.4,0);
   if(dt>.05)late++;else late=max(0,late-1);
-  if(late>14&&quality>.61){quality*=.77;size();late=0}
+  // Slow frames for a few seconds: draw fewer pixels, then drop the print effects.
+  pace=lerp(pace,dt,.012);
+  if((late>14||pace>.036)&&quality>.61){quality*=.77;size();late=0;pace=.016}
   advance(dt);radioTick(dt);
   if(game.pages)for(const q of game.pages)if(dist(q,game.p)<2.8&&abs(q.y-game.p.y)<3.4){
    game.pages=game.pages.filter(x=>x!==q);profile.pages.push(q.id);game.spark(game.p,20,0xfff0b0);job('page');earn(40,'Comic page '+profile.pages.length+' / '+pages.length);note(700,1400,.3);
@@ -424,7 +452,7 @@ function tick(time){
   // The soundtrack follows the action.
   const p=game.p,near=game.nearest(),fight=near&&game.started&&dist(near,p)<28;
   heatGoal=clip((game.boss?.hp>0?.35:0)+(fight?.55:0)+(!p.ground?.28:.12)+min(game.flow,6)*.07+(game.isRush?.4:0)+min(game.streak,8)*.04,.12,1);
-  if(!modal||modal==='race'||modal==='down')hud(render(game));
+  if(!modal||modal==='race'||modal==='down')hud(camera=render(game));
   blow(p.ground||modal?0:p.dive?30:p.speed);
  }
  last=time;requestAnimationFrame(tick);
@@ -456,8 +484,11 @@ function play(name,then){
 function turnPage(){
  if(!reel)return;
  if(++reel.i>=reel.strip.length){closeComic();return}
- const [img,who,line]=reel.strip[reel.i],pic=el('panel');
- pic.classList.remove('in');void pic.offsetWidth;pic.style.backgroundImage='url(art/'+img+'.jpg)';pic.classList.add('in');
+ const [img,who,line]=reel.strip[reel.i],pic=el('panel'),[kind,head,sub,photo]=img.split('|');
+ pic.classList.remove('in');void pic.offsetWidth;
+ pic.innerHTML=kind==='ledger'?frontPage(head,sub,photo):`<i style="background-image:url(art/${img}.jpg)" class="${reel.i%2?'left':''}"></i>`;pic.classList.toggle('desk',kind==='ledger');pic.classList.add('in');
+ // Sam's own thoughts sit in caption boxes. Everyone else gets a speech balloon.
+ el('caption').className=who?'talk':'';el('caption').style.setProperty('--v',voices[who]?.[0]||'#7a3bd0');
  el('caption').innerHTML='';const b=document.createElement('b'),s=document.createElement('span');b.textContent=who;s.textContent=line;if(who)el('caption').append(b);el('caption').append(s);
  text('comicCount',(reel.i+1)+' / '+reel.strip.length);hiss(.14,900,2600,.12);
 }

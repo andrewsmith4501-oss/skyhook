@@ -4,10 +4,10 @@ const finalMission=episodes.length-1;
 const pages=[
  [[-75,-45],'Inez, first week','My new boss solders with his eyes closed. Says you can hear a bad joint. I laughed. Then he found one from across the room.'],
  [[-15,-45],'Rooftop note','If you can read this, you climbed up here for no reason. Me too. Nice view. The one in yellow'],
- [[45,45],'Vale, notebook','People move like current. Push here, they pour out there. Nobody notices they are being conducted.'],
+ [[45,45],'Vale, notebook','I built a line reel that hums a second before a fault. Inez asked what it was for. I said, listening. I will never build another.'],
  [[-45,75],'Rivet, harbor log','New client pays in advance and never gives a name. He tapped the table the whole time. One two three. One two three.'],
  [[75,45],'Inez, year eleven','Tomás wants to test the grid by turning it all off at once. He was joking. I am almost sure he was joking.'],
- [[-75,75],'Fire report','Substation 9. One engineer unaccounted for. Coat found on the rail, folded.'],
+ [[-75,75],'Fire report','Substation 9. Door jammed from outside. One engineer unaccounted for. Coat found on the rail, folded. A caller reported knocking, then hung up.'],
  [[15,-75],'Echo, day 1','He says my name is Echo because I came back. I do not remember leaving.'],
  [[-45,15],'Echo, day 90','Watched the yellow one save a dog from a ledge. Forty seconds. It had no tactical value. I watched it nine times.'],
  [[75,-45],'Sideband, voicemail','Hey, it’s me. The music guy wants another blackout. A longer one. I said for who? He said for the audience.'],
@@ -31,6 +31,8 @@ const suits=[
  {name:'Live wire',coat:0x2b3040,scarf:0xb8ff2e,trim:0xd8ff6a},
  {name:'Encore',coat:0xfff0d8,scarf:0xff2f74,trim:0xffc523}
 ];
+// Sam's own clothes.
+const street={name:'Sam',coat:0xe0663a,scarf:0xe0663a,trim:0x30ffe5,plain:true};
 // Three branches of three. The third row was added with Act 4, so saved numbers 0 to 5 keep their meaning.
 const talents=[
  ['Heavy heel','Combo kicks deal 3 damage instead of 2.'],['Overload','Shockwaves trigger every 4 hits instead of 6.'],
@@ -49,10 +51,12 @@ class Profile{
   this.suit=0;this.skills=[];
   this.pages=Array.isArray(data?.pages)?[...new Set(data.pages.filter(i=>pages[i]))]:[];
   this.seen=Array.isArray(data?.seen)?data.seen.filter(v=>typeof v==='string'):[];
+  // The story was retold, so earlier viewings of the cutscenes don't count.
+  if(data?.tale!==2)this.seen=[];
   this.solo=data?.solo===true;this.jobsDone=Number.isInteger(data?.jobsDone)?max(0,data.jobsDone):0;
   // Where to pick up an unfinished mission, and the choices made along the way.
   this.mark=episodes[data?.mark?.m]&&data.mark.m<=this.cleared&&data.mark.s>0&&data.mark.s<episodes[data.mark.m].steps.length?{m:data.mark.m,s:data.mark.s}:null;
-  this.choices=Object.fromEntries(['rivet','sideband','echo'].filter(k=>['a','b'].includes(data?.choices?.[k])).map(k=>[k,data.choices[k]]));
+  this.choices=Object.fromEntries(['rivet','sideband','echo','truth'].filter(k=>['a','b'].includes(data?.choices?.[k])).map(k=>[k,data.choices[k]]));
   this.jobs=Array.isArray(data?.jobs)?data.jobs.filter(j=>contracts[j?.id]&&Number.isFinite(j.n)).slice(0,3).map(({id,n})=>({id,n})):[];this.fill();
   if(Number.isInteger(data?.suit)&&data.suit>=0&&data.suit<suits.length&&data.suit*2<=this.cleared)this.suit=data.suit;
   if(Array.isArray(data?.skills))talents.forEach((_,i)=>{if(data.skills.includes(i))this.buy(i)});
@@ -75,7 +79,7 @@ class Profile{
   this.skills.push(i);return true;
  }
  finish(i){if(i!==this.cleared||!episodes[i])return false;this.cleared++;return true}
- apply(g){g.kit=suits[this.suit];g.p.kit=g.kit;g.skills=new Set(this.skills)}
+ apply(g){g.kit=suits[this.suit];g.p.kit=g.plain?street:g.kit;g.skills=new Set(this.skills)}
 }
 // Keep street-level clues clear of the walls they lean against.
 function offWall(x,z){
@@ -104,10 +108,14 @@ class Blackout extends Metro{
  night(){return [.46,.72,.79,.86,.93,1,.95,1,.34,.08,.62,1][this.index]}
  power(){return this.index>5?1:this.index===5&&this.done?clip((4.5-this.next)/1.45,0,1):0}
  storm(){return [0,0,0,0,0,0,.85,1,0,0,0,1][this.index]}
+ // Without the reel there is nothing to swing on.
+ action(k,on){if(this.plain&&k!=='dodge'){if(on)this.emit('noreel');return}super.action(k,on)}
+ get lift(){return this.steps?.[this.part]?.lift&&!this.done?this.site:null}
  timeout(){this.dead=true;this.late=true;this.emit('down')}
  beginPart(){
   const s=this.steps[this.part],keep=s.keep&&this.clock>0;
   Object.assign(this,{objective:false,enemies:[],boss:null,holding:null,clues:null,tail:null,device:null,bench:null,kind:'crew',hideVictim:true,roof:false});
+  this.plain=!!s.plain;if(this.kit)this.p.kit=this.plain?street:this.kit;
   if(!keep)this.clock=s.clock||0;this.timed=this.clock>0;this.title=s.title;
   if(s.join&&!this.ally){this.join(suits[4]);if(this.past.echo==='b'&&this.index===8)this.focus=100}
   if(s.kind==='go'){this.route=s.to;this.checkpoint=0;this.beacon()}
@@ -125,7 +133,7 @@ class Blackout extends Metro{
  nextPart(){
   const s=this.steps[this.part];this.emit('partdone',s);
   if(this.part>=this.steps.length-1){this.objective=false;this.done=true;this.next=4.5;this.clock=0;this.emit('safe');return}
-  const p=this.p;p.hp=min(p.maxHP,p.hp+3);this.hazards=[];this.part++;this.beginPart();
+  const p=this.p;p.hp=min(p.maxHP,p.hp+3);this.hazards=[];this.part++;if(this.steps[this.part].lift)p.hp=p.maxHP;this.beginPart();
  }
  more(){if(!this.holding)this.nextPart();return true}
  beacon(){

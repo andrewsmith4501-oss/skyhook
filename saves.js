@@ -13,7 +13,7 @@ function readSlot(n){
 function saveStory(){
  const {cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone,mark,choices}=profile;
  try{
-  localStorage.setItem(slotKey(slot),JSON.stringify({profile:{cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone,mark,choices},wins,gems,at:Date.now()}));
+  localStorage.setItem(slotKey(slot),JSON.stringify({profile:{cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone,mark,choices,tale:2},wins,gems,at:Date.now()}));
   localStorage.setItem('skyhookSlot',slot);storageOK=true;
  }catch{storageOK=false}
 }

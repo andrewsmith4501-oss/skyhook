@@ -166,7 +166,7 @@ class Metro{
   if(f.t<1.12)return;
   this.finale=null;this.lean=0;e.guard=false;e.hp-=e.boss?f.team?13:10:99;e.stun=1.1;e.knock=e.boss?6:9;e.push=bear(p,e);
   for(const o of this.enemies)if(o!==e&&!o.vehicle&&dist(o,e)<6.5&&abs(o.y-e.y)<3){o.hp-=3;o.guard=false;o.knock=12;o.push=bear(e,o);o.stun=.9;o.flash=.2}
-  this.rings.push({...point(e.x,e.y,e.z),age:0,size:9.5});this.freeze=.09;this.sway=.2;this.streak++;this.streakTime=3;
+  this.rings.push({...point(e.x,e.y,e.z),age:0,size:9.5});this.freeze=.09;this.flashFrame=.07;this.sway=.2;this.streak++;this.streakTime=3;
   if(e.drone){p.vy=11;p.ground=false;p.launch=.5}
   this.emit('finisher',e);this.sweep(true);
  }
