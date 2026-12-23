@@ -30,11 +30,13 @@ class Profile{
  constructor(data={}){
   this.cleared=Number.isInteger(data?.cleared)?clip(data.cleared,0,episodes.length):0;
   this.rep=Number.isFinite(data?.rep)?max(0,floor(data.rep)):0;
-  this.race=Number.isFinite(data?.lap)&&data.lap>5?data.lap:0; // saved as lap: times from before the pendulum swing don't compare
+  // Splits at the end of each leg. Saved as tour: times from the shorter course don't compare.
+  this.tour=Array.isArray(data?.tour)&&data.tour.length===legs.length&&data.tour.every((v,i,a)=>Number.isFinite(v)&&v>(a[i-1]||20))?data.tour:null;
   this.suit=0;this.skills=[];
   if(Number.isInteger(data?.suit)&&data.suit>=0&&data.suit<suits.length&&data.suit*2<=this.cleared)this.suit=data.suit;
   if(Array.isArray(data?.skills))talents.forEach((_,i)=>{if(data.skills.includes(i))this.buy(i)});
  }
+ get race(){return this.tour?this.tour[this.tour.length-1]:0}
  get rank(){let r=0;ranks.forEach((v,i)=>{if(this.rep>=v[1])r=i});return r}
  get points(){return this.cleared+this.rank-this.skills.length}
  earn(n){const was=this.rank;this.rep+=Math.round(n);return this.rank>was}

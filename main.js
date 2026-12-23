@@ -59,6 +59,11 @@ function fx(name,data){
   case 'slam':note(120,36,.31,.35);hiss(.25,800,90,.5);if(data===game.p&&game.kind!=='drones')tell('Dive strike!',.75);break;
   case 'thunder':setTimeout(()=>{note(70,24,1.6,.3,'sine');hiss(1.9,340,45,.55)},300+Math.random()*900);break;
   case 'gate':note(620,1240,.18);buzz(12);break;
+  case 'leg':{
+   const t=game.splits[data],was=profile.tour?.[data],gap=was?t-was:0;
+   tell(legs[data][0]+' done • '+clockText(t)+(was?' • '+(gap>0?'+':'−')+Math.abs(gap).toFixed(1):''),2.6);
+   note(520,1040,.2);setTimeout(()=>note(780,1560,.3),120);buzz(30);break;
+  }
   case 'finish':finishRace();break;
   case 'down':panel('down');break;
  }
@@ -87,7 +92,7 @@ function map(canvas,full){
  }
  if(game.isRush){
   c.strokeStyle='#8a7bd8';c.lineWidth=1.6;c.beginPath();
-  for(let i=game.gate;i<gates.length;i++)c.lineTo(gates[i].x,gates[i].z);c.stroke();
+  for(let i=game.gate;i<min(gates.length,game.gate+(full?99:4));i++)c.lineTo(gates[i].x,gates[i].z);c.stroke();
  }
  if(!game.done){
   const k=full?1:min(1,41/(dist(t,p)||1)),x=lerp(p.x,t.x,k),y=lerp(p.z,t.z,k);
@@ -135,7 +140,7 @@ function hud(project){
  else for(const k of ['fight','dodge','swing'])el(k).classList.remove('off');
  el('display').style.boxShadow=p.flash>0?'inset 0 0 90px #ff2328':'none';
  let tip='';
- if(game.isRush)tip=!game.started?'Hold Swing to start the clock':game.gate<2?'Let go when the line turns gold for a boost':'';
+ if(game.isRush)tip=!game.started?'Hold Swing to start the clock':game.gate<3?'Let go when the line turns gold for a boost':game.p.ground&&game.split>4?'Tap the alert to face the next ring':'';
  else if(game.objective)tip=game.roof&&target.y-p.y>4&&d<14?'Push into the wall to climb':'Reach the blue ring • Tap the alert to aim';
  else if(q)tip='';
  else if(foe?.vehicle&&d<60)tip=dive?'Tap Grab to jump on!':'Swing to catch up with the car';
@@ -164,7 +169,7 @@ function hud(project){
   const n=signals[i],e=i?game.enemies[i-1]:target;
   if(!e||game.done||(i&&dist(e,p)>(e.drone||e.vehicle?44:26))||q||(!i&&!game.isRush&&d<16&&abs(e.y-p.y)<5)){n.hidden=true;continue}
   const loc=project(e,i?(e.drone?.9:e.vehicle?2.3:e.heavy?3.11:2.64):game.isRush?0:3.55);
-  if(!i&&game.isRush&&loc.depth>1&&loc.x>.05&&loc.x<.95&&loc.y>.15&&loc.y<.85&&d<60){n.hidden=true;continue}
+  if(!i&&game.isRush&&loc.depth>1&&loc.x>.05&&loc.x<.95&&loc.y>.15&&loc.y<.85&&d<60&&!hidden({x:p.x,y:p.y+1,z:p.z},game.site)){n.hidden=true;continue}
   if(i&&(loc.depth<1||loc.x<0||loc.x>1||loc.y<.06||loc.y>.95)){n.hidden=true;continue}
   n.hidden=false;
   if(i){
@@ -186,7 +191,7 @@ function panel(which){
  text('exit3',mode==='story'&&which!=='error'?'Mission select':'Main menu');
  text('title3',isMap?'City map':pause?modeName()+' paused':down?'Knocked out':race?'Finish!':'3D unavailable');
  el('map3').hidden=!isMap;el('instructions').hidden=!pause;el('outcome').hidden=pause||isMap;
- el('options').hidden=!pause;el('locker').hidden=mode==='story';
+ el('options').hidden=!pause;el('again').hidden=mode!=='rush';el('locker').hidden=mode==='story';
  text('continue3',down?(mode==='story'?'Retry mission':mode==='rush'?'Race again':'Retry crime'):race?'Race again':isMap?'Back to city':'Resume');el('continue3').hidden=which==='error';
  text('volume3',muted?'Sound off':'Sound on');
  if(isMap){text('legend',mode==='rush'?'Teal • You   /   Gold • Next ring':'Teal • You   /   Red • Target   /   Gold • Gems '+game.found.size+'/3');map(el('atlas'),true);el('stations').hidden=mode!=='roam';el('warp').hidden=mode!=='roam'||game.done}
@@ -194,7 +199,7 @@ function panel(which){
 }
 function finishRace(){
  const t=game.split,best=!profile.race||t<profile.race,medal=medals.find(m=>t<=m[1])?.[0];
- if(best){profile.race=Math.round(t*10)/10;saveStory()}
+ if(best){profile.tour=[...game.splits];saveStory()}
  note(440,1320,.6);panel('race');
  const next=[...medals].reverse().find(m=>t>m[1]);
  text('outcome',[clockText(t),medal&&medal+' medal',best?'New best':'Best '+clockText(profile.race),next&&next[0]+' at '+clockText(next[1])].filter(Boolean).join(' • '));
@@ -216,6 +221,7 @@ function goHome(){
 el('dispatch').onclick=center;
 el('pause3').onclick=()=>panel('pause');
 el('radar').onclick=el('showMap').onclick=()=>panel('map');
+el('again').onclick=()=>start3D();
 el('locker').onclick=()=>{el('display').inert=false;hub('Suits')};
 el('exit3').onclick=()=>{if(mode==='story'&&modal!=='error'){el('display').inert=false;selected=min(profile.cleared,finalMission);hub()}else goHome()};
 el('warp').onclick=()=>resume('crime');

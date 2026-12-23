@@ -626,7 +626,7 @@ function details(g){
   }
  }
  if(g.isRush)for(let i=g.gate;i<min(gates.length,g.gate+3);i++){
-  const q=gates[i],from=gates[i-1]||p,yaw=bear(from,q),next=i===g.gate;
+  const q=g.ring(i),from=gates[i-1]||p,yaw=bear(from,q),next=i===g.gate;
   hoop(q,yaw,next?5.2+.18*sin(g.time*6):4.4,next?.24:.12,next?lemon:0x8a7bd8);
   if(next){hoop(q,yaw,4.55,.07,light,20,g.time);hoop(q,yaw,1.1,.07,aqua,4,g.time*2)}
  }

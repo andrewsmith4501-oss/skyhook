@@ -509,27 +509,53 @@ class Metro{
   this.particles=this.particles.filter(f=>f.life>0);
  }
 }
-// Sky Race: twelve rings around the city against the clock.
-const gates=[[0,13,-72],[0,15,-32],[30,13,0],[60,16,30],[62,13,72],[30,15,90],[-28,13,62],[-60,16,30],[-90,12,0],[-62,15,-44],[-30,17,-62],[0,14,-92]].map(([x,y,z])=>point(x,y,z));
-const medals=[['Gold',48],['Silver',60],['Bronze',80]];
+// Sky Race: out across all three districts at sunset, then home the other way through a storm.
+const outbound=[
+ ['West Harbor',[[0,13,-62],[-30,14,-60],[-62,15,-60],[-90,13,-38],[-90,15,2],[-90,13,42],[-62,16,60],[-60,14,90],[-28,13,90],[-30,15,55],[-58,14,30],[-60,15,4],[-32,13,0]]],
+ ['Midtown',[[0,15,0],[0,13,32],[2,15,60],[30,15,60],[30,12,24],[30,15,-14],[28,14,-30],[2,13,-30],[-30,15,-34],[-30,13,-74],[-28,14,-90],[0,16,-90],[30,14,-88],[30,15,-54],[32,14,-30],[56,13,-30],[60,15,4]]],
+ ['East Heights',[[60,14,42],[62,15,74],[90,13,88],[90,16,48],[90,14,8],[90,13,-32],[90,16,-72],[88,15,-90],[62,14,-90],[60,15,-56],[58,14,-30],[34,13,-30],[2,15,-28],[0,14,12],[0,16,52],[0,14,94]]]
+];
+const homeward=n=>[...outbound[n][1]].reverse();
+const legs=[...outbound,
+ ['Heights return',[[30,15,88],[32,14,60],[30,15,28],[28,14,0],[2,14,0],...homeward(2).slice(3)]],
+ ['Midtown return',homeward(1)],
+ ['Harbor return',homeward(0)]
+];
+const gates=legs.flatMap(([,list],leg)=>list.map(([x,y,z])=>({x,y,z,leg})));
+// Is there a building between two points?
+function hidden(a,b){
+ for(let k=1;k<16;k++){const t=k/16,u=under({x:lerp(a.x,b.x,t),z:lerp(a.z,b.z,t)});if(u&&u.h>lerp(a.y,b.y,t)+1)return true}
+ return false;
+}
+const medals=[['Gold',165],['Silver',205],['Bronze',260]];
 class Rush extends Metro{
  constructor(emit=()=>{}){
-  super(0);this.emit=emit;this.isRush=true;this.enemies=[];this.hideVictim=true;this.kind='race';this.gate=0;this.split=0;this.title='SKY RACE';
+  super(0);this.emit=emit;this.isRush=true;this.enemies=[];this.hideVictim=true;this.kind='race';this.gate=0;this.split=0;this.splits=[];this.hour=0;this.title='SKY RACE';
   const roof=buildings.find(b=>b.x===-15&&b.z===-105);
-  this.p=fighter(-7.6,roof.h,-105,.18,8);this.yaw=.1;this.site=gates[0];
+  this.p=fighter(-7.6,roof.h,-105,.18,8);this.yaw=.1;this.site=this.ring(0);
  }
- night(){return .82}
- storm(){return 0}
+ night(){return smooth(.1,.5,this.hour)}
+ storm(){return .8*smooth(.5,.62,this.hour)}
+ // Rings on the way home drift from side to side.
+ ring(i){
+  const q=gates[i];if(q.leg<3||i===gates.length-1)return q;
+  const from=gates[i-1],a=bear(from,q)+PI/2,s=sin(this.time*1.15+i*1.7)*3.6;
+  return point(q.x+sin(a)*s,q.y+cos(this.time*.9+i)*1.4,q.z+cos(a)*s);
+ }
  step(dt){
   if(this.finished)return;
   super.step(dt);
   if(this.started)this.split+=dt;
-  const p=this.p,q=this.site;
+  this.hour=lerp(this.hour,this.gate/gates.length,min(1,dt*.6));
+  const p=this.p,q=this.site=this.ring(this.gate);
   if(dist(p,q)<6.4&&abs(p.y+1-q.y)<8){
+   const leg=gates[this.gate].leg;
    this.gate++;this.spark(p,20,0xffde22);this.rings.push({...point(p.x,p.y,p.z),age:0,size:6});
    if(!p.ground){p.vy=max(p.vy,7);p.speed=max(p.speed,24);p.tricked=false}
-   if(this.gate>=gates.length){this.finished=true;this.emit('finish');return}
-   this.site=gates[this.gate];this.emit('gate');
+   const last=this.gate>=gates.length;
+   if(last||gates[this.gate].leg!==leg)this.splits.push(Math.round(this.split*10)/10);
+   if(last){this.finished=true;this.emit('finish');return}
+   this.site=this.ring(this.gate);this.emit(gates[this.gate].leg!==leg?'leg':'gate',leg);
   }
  }
 }
