@@ -140,6 +140,8 @@ function fx(name,data){
   case 'down':panel('down');break;
  }
 }
+// Shown on the main menu. Matches the number in sw.js.
+const version=11;let updated=false;
 let quality=1,late=0,pace=.016;
 function size(){
  const w=world.clientWidth||innerWidth,h=world.clientHeight||innerHeight,dpr=min(devicePixelRatio,1.65,1370/max(w,h))*quality;
@@ -264,7 +266,8 @@ function hud(project){
   if(i){
    n.style.width=clip(290/loc.depth,21,61)+'px';n.firstChild.style.width=100*e.hp/e.maxHP+'%';n.classList.toggle('danger',e.wind>0||!!e.leap);n.classList.toggle('gold',game.danger(e));
   }else if(loc.depth<1){loc.x=sin(bear(p,e)-game.yaw)>0?1:0;loc.y=.55}
-  n.style.left=100*clip(loc.x,.061,.939)+'%';n.style.top=100*clip(loc.y,i?.11:.27,.8)+'%';
+  // The target marker stays out from under the stick, the buttons and the radio.
+  n.style.left=100*clip(loc.x,.061,.939)+'%';n.style.top=100*clip(loc.y,i?.11:.27,i?.8:loc.x<.3||loc.x>.7?.5:.66)+'%';
  }
 }
 function reset(){
@@ -303,9 +306,10 @@ function center(){
  game.yaw=bear(p,e);game.pitch=clip(atan2(p.y-e.y,dist(p,e))+.22,-.41,.91);p.yaw=game.yaw;
 }
 function goHome(){
+ if(updated){location.reload();return}
  modal='home';if(game)reset();blow(0);heatGoal=.3;
  el('hq').hidden=true;el('dialog3').hidden=true;el('display').hidden=true;el('display').inert=false;el('home').hidden=false;
- text('best',ranks[profile.rank][0]+' • '+profile.rep+' rep');
+ text('best',ranks[profile.rank][0]+' • '+profile.rep+' rep');text('version','Version '+version);
 }
 el('dispatch').onclick=center;
 el('pause3').onclick=()=>panel('pause');
@@ -527,5 +531,10 @@ let deskApp=null;
 if(!standalone)(async()=>{
  try{deskApp=await window.claude?.use?.('desktop');if(await deskApp?.install?.state()==='available')installBtn.hidden=false}catch{}
 })();
-if('serviceWorker' in navigator&&document.querySelector('link[rel=manifest]')&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&document.querySelector('link[rel=manifest]')&&/^https?:$/.test(location.protocol)){
+ // When a new version has been saved, switch to it at the main menu, never mid-game.
+ const had=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.register('sw.js').then(r=>document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})).catch(()=>{});
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had){updated=true;if(modal==='home')location.reload()}});
+}
 soundIcon();goHome();

@@ -242,7 +242,7 @@ void main(){
  else{float e=1.-abs(q.x);a=e*e*(3.-2.*e)*(1.-q.y*.72);}
  gl_FragColor=vec4(c*a*(1.-smoothstep(60.,240.,depth)*.6),1.);
 }`;
-// The print pass: ink from depth, glow, halftone shadows, and color plates that slip a little at speed.
+// The print pass: glow, halftone shadows, and color plates that slip a little at speed.
 const postVS=`attribute vec2 pos;varying vec2 uv;void main(){uv=pos*.5+.5;gl_Position=vec4(pos,0.,1.);}`;
 const brightFS=`
 precision highp float;
@@ -256,10 +256,9 @@ void main(){gl_FragColor=vec4(texture2D(tex,uv).rgb*.227+(texture2D(tex,uv+px*1.
 const printFS=`
 precision highp float;
 varying vec2 uv;
-uniform sampler2D tex,dep,soft;
+uniform sampler2D tex,soft;
 uniform vec2 px;
-uniform float speed,hit,night,dots,comic,sharp;
-float inv(vec2 p){return (1.0007-(texture2D(dep,p).r*2.-1.))/.21;}
+uniform float speed,hit,night,dots,comic;
 void main(){
  vec2 c=uv-.5;float r=dot(c,c);
  vec2 slip=normalize(c+1e-4)*px*(.35+r*3.+speed*r*13.+hit*7.)*comic;
@@ -267,10 +266,6 @@ void main(){
  if(speed>.02){vec3 s=vec3(0.);for(int i=1;i<5;i++)s+=texture2D(tex,uv-c*r*speed*.055*float(i)).rgb;col=mix(col,s*.25,clamp(r*3.4*speed,0.,.75));}
  col+=texture2D(soft,uv).rgb*(.42+.34*night);
  if(comic>0.){
-  vec2 w=px*.8*dots;float z=inv(uv),away=1./max(z,1e-4);
-  float e=abs(inv(uv+vec2(w.x,0.))+inv(uv-vec2(w.x,0.))-2.*z)+abs(inv(uv+vec2(0.,w.y))+inv(uv-vec2(0.,w.y))-2.*z);
-  float ink=smoothstep(.012,.05,e/max(z,.0045))*(1.-smoothstep(22.,64.,away))*smoothstep(5.,9.,away);
-  col=mix(col,vec3(.05,.035,.11),ink*.55*comic*sharp);
   float l=dot(col,vec3(.3,.55,.15));
   vec2 g=mat2(.79,-.61,.61,.79)*gl_FragCoord.xy/(4.6*dots);
   float dot1=length(fract(g)-.5),shade=1.-smoothstep(.05,.42,l);
@@ -282,11 +277,6 @@ void main(){
  if(hit>.5)col=mix(vec3(.07,.03,.16),mix(vec3(1.,.82,.16),vec3(1.),step(.72,l)),step(.34,l));
  gl_FragColor=vec4(col,1.);
 }`;
-// Can this device tell two nearly equal distances apart? If not, ink from depth would draw stripes.
-const probeFS=`
-precision highp float;
-varying vec2 uv;uniform sampler2D tex;
-void main(){float d=texture2D(tex,vec2(.75,.5)).r-texture2D(tex,vec2(.25,.5)).r;gl_FragColor=vec4(d>.00001&&d<.0001?1.:0.,0.,0.,1.);}`;
 const plainFS=`
 precision highp float;
 varying vec2 uv;uniform sampler2D tex;
@@ -960,7 +950,7 @@ function renderer(canvas){
   gl.bindAttribLocation(prog,0,'pos');gl.bindAttribLocation(prog,1,'tint');gl.bindAttribLocation(prog,2,v===glowVS?'uv':'mat');if(v===glowVS)gl.bindAttribLocation(prog,3,'kind');
   gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
-  return {prog,...Object.fromEntries(['eye','right','up','forward','scale','night','power','wet','bolt','ink','back','rim','clock','tex','dep','soft','px','speed','hit','dots','comic','sharp'].map(k=>[k,gl.getUniformLocation(prog,k)]))};
+  return {prog,...Object.fromEntries(['eye','right','up','forward','scale','night','power','wet','bolt','ink','back','rim','clock','tex','soft','px','speed','hit','dots','comic'].map(k=>[k,gl.getUniformLocation(prog,k)]))};
  }
  const main=program(vert,frag),bg=program(skyVS,skyFS),shine=program(glowVS,glowFS),lightBuffer=gl.createBuffer();
  const passes=two&&{bright:program(postVS,brightFS),blur:program(postVS,blurFS),print:program(postVS,printFS),plain:program(postVS,plainFS)};
@@ -972,9 +962,9 @@ function renderer(canvas){
   const T={w,h,textures:[],frames:[],buffers:[]},qw=max(1,w>>2),qh=max(1,h>>2);
   const texture=(inner,format,type,tw,th,filter)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,inner,tw,th,0,format,type,null);
    for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,filter],[gl.TEXTURE_MAG_FILTER,filter],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);T.textures.push(t);return t};
-  const frame=(color,depth)=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,color,0);if(depth)gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth,0);T.frames.push(f);return f};
+  const frame=color=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,color,0);T.frames.push(f);return f};
   gl.activeTexture(gl.TEXTURE1);
-  T.color=texture(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,w,h,gl.LINEAR);T.depth=texture(gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,w,h,gl.NEAREST);T.flat=frame(T.color,T.depth);
+  T.color=texture(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,w,h,gl.LINEAR);T.flat=frame(T.color);
   T.a=texture(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,qw,qh,gl.LINEAR);T.fa=frame(T.a);T.b=texture(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,qw,qh,gl.LINEAR);T.fb=frame(T.b);T.qw=qw;T.qh=qh;
   T.draw=gl.createFramebuffer();T.frames.push(T.draw);gl.bindFramebuffer(gl.FRAMEBUFFER,T.draw);
   for(const [kind,slot] of [[gl.RGBA8,gl.COLOR_ATTACHMENT0],[gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT]]){const b=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,b);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,min(4,gl.getParameter(gl.MAX_SAMPLES)),kind,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,slot,gl.RENDERBUFFER,b);T.buffers.push(b)}
@@ -982,37 +972,23 @@ function renderer(canvas){
   if(T.frames.some(f=>{gl.bindFramebuffer(gl.FRAMEBUFFER,f);return gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE}))direct=true;
   return target=T;
  }
- let sharp=0;
- function probe(quad){
-  try{
-   const p=program(postVS,probeFS),t=gl.createTexture(),out=gl.createTexture(),f=gl.createFramebuffer(),px=new Uint8Array(4),near=gl.NEAREST;
-   gl.bindTexture(gl.TEXTURE_2D,out);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
-   gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,out,0);
-   gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,2,1,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,new Uint32Array([.93*2**32,(.93+.00004)*2**32]));
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,near);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,near);
-   gl.disable(gl.DEPTH_TEST);gl.viewport(0,0,1,1);gl.useProgram(p.prog);gl.uniform1i(p.tex,0);gl.enableVertexAttribArray(0);gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-   gl.drawArrays(gl.TRIANGLES,0,3);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);sharp=px[0]>128?1:0;
-   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(f);gl.deleteTexture(t);gl.deleteTexture(out);gl.deleteProgram(p.prog);
-  }catch{sharp=0}
- }
  function finish(g,quad){
   const T=target,comic=comicLook&&quality>.7;
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,T.draw);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,T.flat);
-  gl.blitFramebuffer(0,0,T.w,T.h,0,0,T.w,T.h,gl.COLOR_BUFFER_BIT|(comic?gl.DEPTH_BUFFER_BIT:0),gl.NEAREST);
+  gl.blitFramebuffer(0,0,T.w,T.h,0,0,T.w,T.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
   gl.disable(gl.DEPTH_TEST);gl.disableVertexAttribArray(1);gl.disableVertexAttribArray(2);gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
   const pass=(p,frame,w,h,from,x,y)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,frame);gl.viewport(0,0,w,h);gl.useProgram(p.prog);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,from);gl.uniform1i(p.tex,1);if(p.px)gl.uniform2f(p.px,x,y)};
   if(comic){
    pass(passes.bright,T.fa,T.qw,T.qh,T.color,1/T.w,1/T.h);gl.drawArrays(gl.TRIANGLES,0,3);
    for(const s of [1,2.2]){pass(passes.blur,T.fb,T.qw,T.qh,T.a,s/T.qw,0);gl.drawArrays(gl.TRIANGLES,0,3);pass(passes.blur,T.fa,T.qw,T.qh,T.b,0,s/T.qh);gl.drawArrays(gl.TRIANGLES,0,3)}
    const P=passes.print;pass(P,null,T.w,T.h,T.color,1/T.w,1/T.h);
-   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,T.depth);gl.uniform1i(P.dep,2);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,T.a);gl.uniform1i(P.soft,3);
-   const p=g.p;gl.uniform1f(P.speed,p.ground?0:clip((p.speed-17)/16,0,1));gl.uniform1f(P.hit,g.flashFrame>0?1:0);gl.uniform1f(P.night,g.night());gl.uniform1f(P.dots,max(1,T.w/(canvas.clientWidth||T.w)));gl.uniform1f(P.comic,1);gl.uniform1f(P.sharp,sharp);
+   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,T.a);gl.uniform1i(P.soft,3);
+   const p=g.p;gl.uniform1f(P.speed,p.ground?0:clip((p.speed-17)/16,0,1));gl.uniform1f(P.hit,g.flashFrame>0?1:0);gl.uniform1f(P.night,g.night());gl.uniform1f(P.dots,max(1,T.w/(canvas.clientWidth||T.w)));gl.uniform1f(P.comic,1);
   }else pass(passes.plain,null,T.w,T.h,T.color);
   gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0);
  }
  const create=arr=>{let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,arr instanceof Float32Array?arr:new Float32Array(arr),gl.STATIC_DRAW);return b};
  const quad=create([-1,-1,3,-1,-1,3]);
- if(two)probe(quad);
  districtAtlas(gl,main.prog);
  stream=new Float32Array(3000000);used=0;outskirts();const n=used/7;
  for(const b of blocks){
