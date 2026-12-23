@@ -25,6 +25,7 @@ function fx(name,data){
   case 'escaped':tell('They got away',2);note(300,90,.5);break;
   case 'relay':note(450,1190,.3);tell(game.objective?(game.index===6?'She was just here':'Signal linked'):game.index===6?'It’s a trap!':'Stop the couriers',1);break;
   case 'phase':note(97,270,.4,.3);hiss(.5,300,1800,.25);tell(game.boss.boss+(game.boss.boss==='Echo'?' • Now there are three':' • Shield up'),1);break;
+  case 'read':tell(data.told?'Too slow!':'Echo knows that combo',data.told?.6:1.5);data.told=true;note(760,300,.2,.12);hiss(.18,700,2400,.14);break;
   case 'debrief':hub('Result');break;
   case 'safe':
    note(330,1080,.55);
@@ -123,7 +124,7 @@ function hud(project){
  else if(foe?.drone&&d<40)tip=prime?'Dodge now!':dive?'Tap Zip to strike and bounce':'Get closer to the swarm';
  else if(game.isStory&&!game.started&&d>30)tip='Hold Swing to approach • Tap the alert to aim';
  else if(!game.started)tip='Move with the stick • Drag to look';
- else if(game.boss?.leap)tip=prime?'Dodge now!':'Watch her landing ring';
+ else if(game.boss?.leap)tip=game.boss.leap.retreat?'Dodge on gold, then counter':prime?'Dodge now!':'Watch her landing ring';
  else if(game.boss?.shield&&!prime)tip=game.boss.gunner?'Dodge the volley':'Dodge when the warning turns gold';
  else if(charged)tip='Fight now for a counter';
  else if(prime)tip='Dodge now!';

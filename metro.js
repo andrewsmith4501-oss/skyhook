@@ -234,7 +234,7 @@ class Metro{
   return dist(p,s)<4.7&&abs(s.y-p.y-1)<(s.dy?3.4:1.55)&&(p.x-s.x)*s.dx+(p.z-s.z)*s.dz>0;
  }
  danger(e){
-  if(e.leap)return e.leap.t>.6&&dist(this.p,e.leap.to)<4.4&&abs(this.p.y-e.leap.to.y)<2.5;
+  if(e.leap)return !e.leap.retreat&&e.leap.t>.6&&dist(this.p,e.leap.to)<4.4&&abs(this.p.y-e.leap.to.y)<2.5;
   return e.wind>0&&e.wind<=(this.skills.has(3)?.42:.28)&&!e.gunner&&dist(e,this.p)<(e.heavy?4.35:3.5)&&abs(this.p.y-e.y)<2.5;
  }
  attack(){

@@ -7,7 +7,7 @@ const episodes=[
  {title:'Hot pursuit',district:'East Heights',target:'Trace',brief:'Crown’s couriers are carrying a backup battery through East Heights. Track their signal and intercept the handoff.',hint:'Cross both rings, then clear the intersection. Tap Fight in the air to dive.',start:[60,-84],route:[[60,-60],[60,0]],site:[60,30],crew:['guard','scout','shooter'],end:'You plug the battery into a service lift. One ride left. Inez takes the controls and sends you up.'},
  {title:'Power trip',district:'East Heights',target:'Beat Crown',brief:'One tower is still lit. Crown stands between you and the master switch. Get past him and give the city back its lights.',hint:'Dodge his swings and counter. At half health, watch for a five-shot volley.',approach:[45,15],site:[45,75],crew:['Crown'],end:'Inez flips the switch. Lights sweep from the harbor to the hills. Over the radio, a thousand voices cheer. Then she goes quiet. “If you’re up here… who is that on the bridge?”'},
  {title:'Copycat',district:'Midtown',target:'Trail',brief:'A storm rolls in, and someone in your silhouette is swinging between substations. Every roof she touches goes dark. Inez calls her Echo.',hint:'Follow her trail across the roofs. Tap Fight near a drone to zip straight to it.',start:[0,-66],route:[[15,-45],[15,-15],[45,15],[15,45]],site:[30,60],crew:['drone','drone','drone','drone'],end:'The drones were a distraction. A line snaps tight overhead, and a violet scarf vanishes toward the tallest roof on the west side.'},
- {title:'Last line',district:'West Harbor',target:'Beat Echo',brief:'She trained on your footage. Every swing, every dive, every dodge. But she has only ever watched you win. She has never seen you get back up.',hint:'When she leaps, watch her landing ring. Dodge on gold, then counter.',approach:[-15,-15],site:[-45,-45],crew:['Echo'],end:'Echo sits on the ledge, visor cracked, rain running off her hood. You hold out a hand. She looks at the city for a while before she takes it.',finale:'Two lines'}
+ {title:'Last line',district:'West Harbor',target:'Beat Echo',brief:'She trained on your footage. Every swing, every dive, every dodge. But she has only ever watched you win. She has never seen you get back up.',hint:'She slips out of long combos. Dodge on gold, then counter: that is when she can’t get away.',approach:[-15,-15],site:[-45,-45],crew:['Echo'],end:'Echo sits on the ledge, visor cracked, rain running off her hood. You hold out a hand. She looks at the city for a while before she takes it.',finale:'Two lines'}
 ];
 const finalMission=episodes.length-1;
 const suits=[
@@ -65,12 +65,12 @@ class Blackout extends Metro{
   this.site=missionPoint(c.site);this.roof=this.site.y>0;this.victim=at(this.site,0,3.9);
   this.enemies=c.crew.map((type,i)=>{
    if(type==='drone')return drone(this.site.x+sin(i*2.1)*6,this.site.z+cos(i*2.1)*6,8+i*2.1,i);
-   const hp={scout:4,guard:8,shooter:5,Rivet:25,Sideband:27,Crown:48,Echo:50}[type];
+   const hp={scout:4,guard:8,shooter:5,Rivet:25,Sideband:27,Crown:48,Echo:58}[type];
    const v=at(this.site,0,[0,1,2][i]),e=fighter(v.x+(c.crew.length===1?0:[-1,1.4,2.7][i]),v.y,v.z,PI,hp);
    e.id=i;e.hand=i%2?1:-1;e.delay=.8+i*.36;e.gunner=type==='shooter'||type==='Sideband';
    e.heavy=hp>=8;
    if(hp>8){e.boss=type;this.boss=e}
-   if(type==='Echo'){e.mimic=true;e.kit=suits[4];e.hop=1.6}
+   if(type==='Echo'){e.mimic=true;e.kit=suits[4];e.hop=1.6;e.read=0}
    return e;
   });
  }
@@ -80,9 +80,30 @@ class Blackout extends Metro{
   e.x=lerp(l.from.x,l.to.x,l.t);e.z=lerp(l.from.z,l.to.z,l.t);e.y=lerp(l.from.y,l.to.y,l.t)+sin(PI*l.t)*6.5;
   e.ground=false;e.speed=20;e.yaw=bear(l.from,l.to);
   if(l.t<1)return;
+  if(l.retreat){
+   // She breaks away from a combo, then comes straight back.
+   Object.assign(e,{leap:null,ground:true,vy:0,y:l.to.y,speed:0,delay:.5,hop:e.enraged?.4:.65});this.spark(e,8,0xa06bff);return;
+  }
   e.leap=null;e.ground=true;e.vy=0;e.y=l.to.y;e.speed=0;e.attack=.3;e.combo=2;e.span=.3;e.delay=e.enraged?.55:.95;
   this.rings.push({...point(e.x,e.y,e.z),age:0,size:4.4,color:0xa06bff});this.sway=.13;this.spark(e,14,0xa06bff);this.emit('slam',e);
+  // At half health some leaps come in pairs.
+  if(e.enraged&&!l.second&&this.random()<.5){e.hop=.34;e.second=true}
   if(dist(p,e)<3.4&&abs(p.y-e.y)<1.6)this.damage(2);
+ }
+ hit(slam=false){
+  const e=this.boss,was=e?.hp,counter=this.p.charged,open=e?.stun>.4;
+  super.hit(slam);
+  if(e?.boss!=='Echo'||e.hp<=0||e.hp>=was||e.leap)return;
+  if(counter||open){e.read=0;return}
+  // Echo has studied the hero's combos. Only a counter keeps her in place.
+  if(++e.read<(e.enraged?3:4)||e.wind>0)return;
+  e.read=0;
+  let to=null,best=-1;
+  for(let i=0;i<8;i++){
+   const q=at(e,i*PI/4,8),x=clip(q.x,this.site.x-7.5,this.site.x+7.5),z=clip(q.z,this.site.z-7.5,this.site.z+7.5),d=dist({x,z},this.p);
+   if(d>best){best=d;to=point(x,this.site.y,z)}
+  }
+  e.leap={from:point(e.x,e.y,e.z),to,t:.25,retreat:true};e.knock=0;this.emit('read',e);
  }
  enemy(e,dt){
   if(e.leap)return this.leap(e,dt);
@@ -102,7 +123,7 @@ class Blackout extends Metro{
    const p=this.p,d=dist(e,p);
    if((e.hop-=dt)<=0&&e.wind<=0&&e.stun<=0&&e.attack<=0&&d>3&&d<24&&abs(p.y-e.y)<9&&inside(p,{...this.site,w:9.6,d:9.6})){
     const to=point(clip(p.x,this.site.x-7.5,this.site.x+7.5),this.site.y,clip(p.z,this.site.z-7.5,this.site.z+7.5));
-    e.leap={from:point(e.x,e.y,e.z),to,t:0};e.hop=e.enraged?2.2:3.4;this.emit('hook',e);return;
+    e.leap={from:point(e.x,e.y,e.z),to,t:0,second:!!e.second};e.second=false;e.hop=e.enraged?1.9:2.8;this.emit('hook',e);return;
    }
   }
   const fire=e.wind>0&&e.wind<=dt;
@@ -116,7 +137,7 @@ class Blackout extends Metro{
     this.shots.push({...bolt,dx:sin(e.aim+offset),dz:cos(e.aim+offset)});
    }
    e.delay=.8;
-  }else{e.delay=e.boss==='Rivet'?.97:.64;this.spark(e,10,0xff7722)}
+  }else{e.delay={Rivet:.97,Echo:.52}[e.boss]||.64;this.spark(e,10,0xff7722)}
   if(e.enraged&&e.boss==='Crown')e.gunner=!e.gunner;
  }
  step(dt){

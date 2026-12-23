@@ -533,7 +533,7 @@ function combatFX(g){
   if(e.leap){
    // Echo's landing spot, gold when a dodge will count.
    const q=e.leap.to,c=g.danger(e)?lemon:0xa06bff;
-   for(let j=0;j<24;j++){
+   if(!e.leap.retreat)for(let j=0;j<24;j++){
     const a=at(q,j*TAU/24,3.4,.16),b=at(q,(j+1)*TAU/24,3.4,.16);
     tube([a.x,a.y,a.z],[b.x,b.y,b.z],.07,.07,c,4);
    }
