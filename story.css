@@ -8,7 +8,7 @@
 #hq nav span{margin-left:auto;color:#ffdb35;white-space:nowrap;font-size:.87em}
 #hq .feature,#skillsBody{background:#161325;box-shadow:-5px 7px #100c20;overflow:hidden;border:3px solid #100c20;border-radius:15px}
 .feature{display:grid;grid-template-columns:43% 57%}
-.poster,.doll{position:relative;overflow:hidden;background:#151327 url(art/rivals.jpg) var(--face) 35%/400% auto no-repeat}
+.poster,.doll{position:relative;overflow:hidden;background:#151327 url(art/rivals.jpg) var(--face) 35%/500% auto no-repeat}
 .poster:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 56%,#0c061ca3)}
 .stamp{position:absolute;bottom:6%;left:7%;font-size:clamp(48px,9vmin,106px);line-height:.93;z-index:1;transform:skew(-9deg) rotate(-4deg);text-transform:uppercase;text-shadow:3px 3px #120e24,-2px -2px #120e24,3px -2px #120e24,-2px 3px #120e24}
 .stamp small{color:var(--ink);padding:.22em .39em;display:table;background:#ffce34;text-shadow:none;font-size:.26em;letter-spacing:.06em;margin-bottom:.17em;box-shadow:-3px 3px var(--ink)}
@@ -19,8 +19,8 @@
 #hq h2{transform:skew(-7deg);font-weight:400;font-size:clamp(43px,8vmin,86px);line-height:.9}
 #hq p,#tree span{font:500 clamp(15px,2.06vmin,20px)/1.37 Arial,sans-serif;color:#f4efff;text-wrap:pretty}
 #hq p.hint{border-left:3px solid var(--teal);padding-left:.72em;color:#c7bddb;font-size:clamp(14px,1.9vmin,18px)}
-#steps,#swatches{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:clamp(6px,1vmin,11px);width:100%}
-#swatches{grid-template-columns:repeat(5,minmax(0,1fr));margin:1.2em 0}
+#steps,#swatches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,1vmin,11px);width:100%}
+#swatches{grid-template-columns:repeat(7,minmax(0,1fr));margin:1.2em 0}
 #steps button,#swatches button{background:#35304c;color:var(--teal);height:clamp(44px,6vmin,59px);border-radius:6px;font-size:clamp(17px,2.4vmin,23px)}
 #steps button:disabled{color:#8e84a3;background:#28233b}
 #steps .current{background:#ffcf30;color:var(--ink)}
@@ -48,6 +48,20 @@
 #tree button.learned{border-color:var(--teal);background:#154348}
 #tree .learned em{color:var(--teal)}
 #tree button+button:before{content:'';width:3px;height:1.07em;top:-1.1em;left:49%;background:#6c6281;position:absolute}
+#hq h2.second{margin-top:1.1em}
+#skillsBody h2+p{margin-top:12px}
+#jobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+#jobs>div{background:#2f2946;border:2px solid #534868;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+#jobs strong,#pages strong{font-weight:400;font-size:23px;line-height:1;color:#ffdc54;text-transform:uppercase}
+#jobs span{font:500 15px/1.3 Arial,sans-serif}
+#jobs i{display:block;height:9px;border-radius:5px;background:#1b1730;overflow:hidden;margin-top:auto}#jobs u{display:block;height:100%;background:var(--teal)}
+#jobs em{font-style:normal;color:#c6bad9;font-size:18px}
+#pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:16px}
+#pages article{background:#fff4d2;color:var(--ink);border:3px solid var(--ink);border-radius:4px;padding:12px 14px;box-shadow:-3px 4px #0b0818}
+#pages strong{color:#c43a2a;font-size:20px;display:flex;gap:7px;align-items:center}
+#hq #pages p{color:#2a2140;font-size:15px;line-height:1.36;margin-top:6px}
+#pages .lost{background:#28233b;box-shadow:none}#pages .lost strong{color:#8e84a3}#hq #pages .lost p{color:#a99fc4}
+#reels{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}#reels .minor{font-size:18px;min-height:44px}
 #bossHP{position:absolute;width:min(31%,270px);height:12px;border-radius:5px;border:3px solid var(--ink);background:var(--ink);left:50%;transform:translateX(-50%);top:calc(var(--safeTop) + 55px);overflow:hidden}
 #bossHP i{display:block;height:100%;background:#ff4857}
 @media(orientation:portrait),(max-width:605px) and (min-height:550px){
@@ -61,8 +75,9 @@
  #hq nav button{padding:0 .57em}
  .copy,#skillsBody{padding:clamp(15px,4.8vw,30px)}
  .copy{gap:clamp(10px,1.7vh,19px)}
- #steps{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #steps{grid-template-columns:repeat(6,minmax(0,1fr))}
  #steps button{height:44px}
+ #jobs{grid-template-columns:1fr}
  #tree{display:flex;flex-direction:column;gap:18px}
  #tree>div{display:grid;grid-template-columns:1fr 1fr;gap:7px}
  #tree button{margin:0;padding:10px;gap:7px;min-height:118px}

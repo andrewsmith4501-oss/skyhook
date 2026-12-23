@@ -3,23 +3,29 @@ const vert=`
 attribute vec3 pos,tint;
 attribute float mat;
 uniform vec3 eye,right,up,forward;
-uniform vec2 scale;
+uniform vec2 scale,ink;
+uniform float back;
 varying vec3 world,color;
 varying float material,depth;
 void main(){
  vec3 d=pos-eye;
  depth=dot(d,forward);world=pos;color=tint;material=mat;
- gl_Position=vec4(dot(d,right)*scale.x,dot(d,up)*scale.y,depth*1.0007-.21,depth);
+ // Ink passes redraw characters slightly shifted and pushed back, which leaves an outline.
+ gl_Position=vec4(dot(d,right)*scale.x+ink.x,dot(d,up)*scale.y+ink.y,(depth+back)*1.0007-.21,depth);
 }`;
 const frag=`
 precision highp float;
 varying vec3 world,color;
 varying float material,depth;
 uniform sampler2D atlas;
-uniform float night,power,wet,bolt;
+uniform float night,power,wet,bolt,back;
 uniform vec3 eye;
 float random(vec2 p){return fract(sin(dot(p,vec2(23.43,41.47)))*4938.6);}
 void main(){
+ if(back>0.){
+  float far=smoothstep(14.,75.,depth);
+  gl_FragColor=vec4(mix(vec3(.055,.045,.11),mix(vec3(.85,.47,.42),vec3(.25,.19,.48),night),far*.8),1.);return;
+ }
  vec3 c=color;
  vec3 ray=normalize(world-eye);
  vec2 p=world.xz;
@@ -101,6 +107,13 @@ void main(){
  }else if(material>3.5&&material<4.5){
   if(fract(world.x*.33)<.016||fract(world.z*.33)<.016)c*=.77;
  }
+ if(material>5.5&&material<6.5)c*=1.+.75*night;
+ if(night>0.&&world.y<.13&&(material<.5||material>2.5&&material<3.5)){
+  // Pools of lamplight on the street and pavement.
+  vec2 m=mod(p,30.)-15.;
+  float pool=exp(-dot(m-vec2(-11.2,-8.47),m-vec2(-11.2,-8.47))*.13)+exp(-dot(m-vec2(11.2,8.47),m-vec2(11.2,8.47))*.13);
+  c+=c*pool*night*vec3(2.5,1.7,.8);
+ }
  if(material<.5&&world.y<.11&&world.y>0.)c*=.67+.44*texture2D(atlas,vec2(p.x/256.+.5,p.y/512.+.75)).r;
  if(material>4.5&&material<5.5){
   float stripe=sin(p.y*11.+p.x*.73+sin(p.x*.31+p.y*5.));
@@ -158,6 +171,21 @@ void main(){
  col+=bolt*vec3(.45,.48,.62)*(.35+.65*smoothstep(-.4,1.3,cloud));
  gl_FragColor=vec4(col,1.);
 }`;
+const glowVS=`
+attribute vec3 pos,tint;attribute vec2 uv;attribute float kind;
+uniform vec3 eye,right,up,forward;uniform vec2 scale;
+varying vec2 q;varying vec3 c;varying float k,depth;
+void main(){vec3 d=pos-eye;depth=dot(d,forward);q=uv;c=tint;k=kind;
+ gl_Position=vec4(dot(d,right)*scale.x,dot(d,up)*scale.y,depth*1.0007-.21,depth);}`;
+const glowFS=`
+precision mediump float;
+varying vec2 q;varying vec3 c;varying float k,depth;
+void main(){
+ float a;
+ if(k<.5){float r=max(0.,1.-length(q));a=r*r*(.55+.9*r*r);}
+ else{float e=1.-abs(q.x);a=e*e*(3.-2.*e)*(1.-q.y*.72);}
+ gl_FragColor=vec4(c*a*(1.-smoothstep(60.,240.,depth)*.6),1.);
+}`;
 const dark=0x201a38,navy=0x332950,light=0xffeece,lemon=0xffbf14,aqua=0x2effdf,scarlet=0xff4326;
 // Retain one interleaved buffer for moving geometry to avoid per-frame allocations.
 let stream=new Float32Array(1<<19),used=0,base=null;
@@ -197,8 +225,9 @@ function flat(x,y,z,w,d,c,m=0){
 function box(x,y,z,w,h,d,c,m=0){
  const l=x-w*.5,r=x+w*.5,b=y-h*.5,t=y+h*.5,a=z-d*.5,f=z+d*.5;
  const p=[l,b,a],q=[r,b,a],u=[r,b,f],v=[l,b,f],P=[l,t,a],Q=[r,t,a],U=[r,t,f],V=[l,t,f];
- face(p,q,Q,P,c,.85,m);face(q,u,U,Q,c,.64,m?2:0);face(u,v,V,U,c,1,m);face(v,p,P,V,c,.98,m?2:0);
- face(P,Q,U,V,c,1.13,m?4:0);if(!m)face(p,q,u,v,c,.54);
+ const side=m===1?2:m;
+ face(p,q,Q,P,c,.85,m);face(q,u,U,Q,c,.64,side);face(u,v,V,U,c,1,m);face(v,p,P,V,c,.98,side);
+ face(P,Q,U,V,c,1.13,m===1?4:m);if(m!==1)face(p,q,u,v,c,.54);
 }
 function tube(a,b,r,s,col,n=7){
  let x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],len=hypot(x,y,z)||1;
@@ -230,7 +259,7 @@ function oval(x,y,z,w,h,d,col,n=8){
 }
 function lamp(x,z,dir){
  box(x,2.1,z,.13,4.2,.13,dark);box(x,.4,z,.3,.8,.3,navy);
- box(x+dir*.54,4.2,z,1.3,.12,.21,dark);box(x+dir,4.14,z,.7,.17,.32,light);
+ box(x+dir*.54,4.2,z,1.3,.12,.21,dark);box(x+dir,4.14,z,.7,.17,.32,light,6);
 }
 function tree(x,z,n){
  box(x,.87,z,.29,1.78,.32,0x653545);
@@ -284,7 +313,7 @@ function blockMesh(b){
  if(!b.park){
   box(x,h/2,z,w*2,h,d*2,wall,1);storefront(b,trim);
   for(const y of [3.36,h-.37,h-.08]){
-   box(x,y,z,w*2+.16,.21,d*2+.16,y===3.36?trim:dark);
+   box(x,y,z,w*2+.16,.21,d*2+.16,y===3.36?trim:dark,y===3.36?6:0);
   }
   flat(x,h+.029,z,2*w-.3,2*d-.3,0x715779,4);
   for(const a of [-1,1])for(const k of [-1,1]){
@@ -292,8 +321,8 @@ function blockMesh(b){
   }
   for(let j=-1;j<=1;j++){
    const u=x+j*5.5;
-   box(u,2.68,z-d-.37,4.5,.23,.76,j===0?light:trim);
-   box(u,2.68,z+d+.37,4.5,.23,.76,j===0?light:trim);
+   box(u,2.68,z-d-.37,4.5,.23,.76,j===0?light:trim,6);
+   box(u,2.68,z+d+.37,4.5,.23,.76,j===0?light:trim,6);
   }
   if(id%3===0){
    const X=x+w-2.6,Z=z+d-2.6;
@@ -304,7 +333,7 @@ function blockMesh(b){
   }else if(id%3===1){
    box(x-w+2,h+.82,z+d-2,3,1.62,3,navy);
    box(x-w+2,h+4,z+d-2,.13,6,.13,dark);
-   box(x-w+2,h+7,z+d-2,.21,.28,.21,scarlet);
+   box(x-w+2,h+7,z+d-2,.21,.28,.21,scarlet,6);
   }
   for(let k=0;k<3;k++){
    const v=z-5+4*k;
@@ -374,8 +403,8 @@ function joint(start,end,l1,l2,dx,dy,dz){
 }
 function avatar(p,hero,t){
  const jacket=p.kit?.coat||lemon,trim=p.kit?.trim||aqua,scarf=p.kit?.scarf||scarlet;
- const bossColor={Rivet:0xf35616,Sideband:0x149594,Crown:0x6526a4}[p.boss];
- const heavy=!!p.heavy,col=p.flash>0?light:hero?jacket:bossColor|| (heavy?0x994ad7:p.gunner?0x14a3b5:0xe73b52);
+ const bossColor={Rivet:0xf35616,Sideband:0x149594,Crown:0x6526a4,Conductor:0x2c313d}[p.boss];
+ const heavy=!!p.heavy,col=p.flash>0?light:hero?jacket:bossColor|| (p.guard||p.type==='bulwark'?0x3f6fc4:p.bomber?0x8fa32c:heavy?0x994ad7:p.gunner?0x14a3b5:0xe73b52);
  const size=heavy?1.21:1,step=sin(p.stride)*min(1,p.walk/4),air=!p.ground;
  const flip=p.flip>0,ev=p.evade>0&&!flip,climb=hero&&p.wall,att=p.attack>0;
  const phase=att?1-p.attack/(p.span||.29):0;
@@ -463,13 +492,12 @@ function avatar(p,hero,t){
  }
  if(!hero){
   if(heavy){box(0,1.362,.346,.65,.43,.19,navy);box(0,1.363,.453,.47,.077,.042,col)}
-  if(p.gunner){tube([-.25,1.576,.279],[.286,1.06,.272],.067,.064,dark,6)}
-  tube([0,1.99,lean],[0,2.205,lean],.386,.296,col);
-  box(0,1.996,lean+.23,.72,.087,.43,col);
+  if(p.bomber){oval(0,1.3,-.42,.3,.36,.24,0x4d5a1c,7);for(const s of [-1,1])oval(s*.2,1.06,.35,.09,.1,.09,0xff7a22,5)}
+  else if(p.gunner){tube([-.25,1.576,.279],[.286,1.06,.272],.067,.064,dark,6)}
+  if(p.boss!=='Conductor'){tube([0,1.99,lean],[0,2.205,lean],.386,.296,col);box(0,1.996,lean+.23,.72,.087,.43,col)}
   if(heavy&&!p.boss)box(0,2.04,.013,.89,.115,.35,0xa477e6);
  }
- oval(0,1.864,lean+.15,.303,.293,.271,dark,9);
- box(0,1.919,lean+.384,.426,.113,.091,hero?trim:0xff8552);
+ if(p.boss!=='Conductor'){oval(0,1.864,lean+.15,.303,.293,.271,dark,9);box(0,1.919,lean+.384,.426,.113,.091,hero?trim:0xff8552)}
  if(p.boss==='Rivet'){
   box(0,1.91,.456,.66,.56,.13,col);box(0,1.97,.53,.55,.16,.04,dark);
   box(0,1.96,.56,.46,.046,.03,lemon);
@@ -485,6 +513,19 @@ function avatar(p,hero,t){
    tube([s*.262,2.12,.429],[s*.342,2.57-.158*abs(s),.455],.137,.009,lemon,4);
    if(s){box(s*.126,1.91,.54,.049,.25,.04,0xf467ff);box(s*.446,1.54,.09,.323,.115,.526,lemon)}
   }
+ }else if(p.boss==='Conductor'){
+  // White mask scored like a stave, tailcoat, and a coil turning behind his head.
+  oval(0,1.93,.17,.3,.36,.27,0xf6f2ff,9);
+  for(let i=-2;i<=2;i++)box(0,1.93+i*.088,.45,.4-.05*abs(i),.02,.03,0xb8ff2e,6);
+  for(const s of [-1,1]){
+   box(s*.3,1.66,.08,.16,.34,.4,0x171a24);
+   tri([s*.05,1.02,-.3],[s*.36,1.02,-.26],[s*.3,.2,-.62-.12*step*s],0x20242f);tri([s*.36,1.02,-.26],[s*.4,1,.05],[s*.3,.2,-.62-.12*step*s],0x2c313d);
+  }
+  box(0,1.4,.37,.2,.36,.04,0xf6f2ff);
+  for(let j=0;j<12;j++){
+   const a=j*TAU/12+t*1.5,b=a+TAU/12*.72;
+   tube([cos(a)*.74,2+sin(a)*.74,-.26],[cos(b)*.74,2+sin(b)*.74,-.26],.05,.05,j%3?0x8d93a8:0xc8ff3a,4);
+  }
  }
  for(let side of [-1,1]){
   let move=-step*side,hit=side===(p.combo===1?-1:1)&&att&&p.combo!==2;
@@ -497,8 +538,14 @@ function avatar(p,hero,t){
   if(ev)hand=[side*.23,1.46,.42];
   if(flip)hand=[side*.2,1.05,.42];
   if(p.wind>0){elbow=[side*.56,1.51,-.23];hand=[side*.49,1.77,-.31]}
+  if(p.cast>0){const k=sin(p.cast*9);elbow=[side*.6,1.7,.1];hand=[side*(.62+.1*k),2.14+.16*k*side,.3]}
+  if(p.guard&&side===-1){elbow=[-.42,1.2,.3];hand=[-.3,1.24,.56]}
   if(hit){hand=[side*.073,1.46,.3+.76*strike]}
-  if(p.gunner&&side===1){
+  if(p.boss==='Conductor'&&side===1){
+   const v=p.cast>0?[.1,.62,.1]:[.04,.16,.5];tube(hand,[hand[0]+v[0],hand[1]+v[1],hand[2]+v[2]],.035,.014,light,4);
+  }
+  if(p.bomber&&side===1){hand=p.wind>0?[.3,2.02,-.1]:[.36,1.2,.34];oval(hand[0],hand[1]+.17,hand[2],.17,.17,.17,p.wind>0&&sin(t*30)>0?light:0x23222e,7)}
+  else if(p.gunner&&side===1){
    hand=[.25,1.36,p.wind>0?.79:.54];box(.25,1.431,hand[2]+.16,.164,.191,.485,navy);
    box(.25,1.434,hand[2]+.43,.096,.117,.14,scarlet);
   }
@@ -509,6 +556,10 @@ function avatar(p,hero,t){
   oval(...elbow,.136,.135,.131,navy,5);
   const sleeve=[lerp(hand[0],elbow[0],.4),lerp(hand[1],elbow[1],.4),lerp(hand[2],elbow[2],.4)];
   tube(sleeve,hand,.143,.105,p.counter>0?aqua:dark,6);
+  if(p.guard&&side===-1){
+   box(-.12,1.12,.72,1.06,1.5,.08,0x9fc0ea);box(-.12,1.55,.77,.8,.3,.03,0x1b2540);box(-.12,.95,.77,.9,.16,.03,lemon);
+   for(const s of [-1,1])box(-.12+s*.51,1.12,.74,.08,1.5,.13,0x35507f);
+  }
   oval(...hand,.135,.14,.164,(hit||p.wind>0)?0xff7746:dark,6);
   if(hero&&p.rope&&side===1){
    const q=used;add(...hand,0,1,0);p.grip=stream.slice(q,q+3);used=q;
@@ -530,6 +581,7 @@ function combatFX(g){
   oval(s.x,s.y,s.z,.159,.153,.148,0xfff498,5);
  }
  for(const e of g.enemies){
+  if(e.bomber||e.boss==='Conductor'&&e.gunner)continue;
   if(e.leap){
    // Echo's landing spot, gold when a dodge will count.
    const q=e.leap.to,c=g.danger(e)?lemon:0xa06bff;
@@ -561,6 +613,19 @@ function combatFX(g){
     const ang=e.yaw-1.79+j*.2,a=at(e,ang,r,.15),b=at(e,ang+.175,r,.15);
     tube([a.x,a.y,a.z],[b.x,b.y,b.z],.044,.048,g.danger(e)?lemon:scarlet,3);
    }
+  }
+ }
+ for(const h of g.hazards){
+  if(h.kind==='ring'){
+   if(h.r<=.3||h.r>=h.max)continue;
+   const c=g.imminent(h)?lemon:0xb8ff2e,k=1-h.r/h.max;
+   for(let j=0;j<44;j++){const a=at(h,j*TAU/44,h.r,.3+.12*sin(j*5+g.time*30)),b=at(h,(j+1)*TAU/44,h.r,.3+.12*sin((j+1)*5+g.time*30));tube([a.x,a.y,a.z],[b.x,b.y,b.z],.07+.1*k,.07+.1*k,c,4)}
+   for(let j=0;j<14;j++){const a=at(h,j*TAU/14+h.r*.1,h.r,.5);glow([a.x,a.y,a.z],1.3,c,.4)}
+  }else if(h.t<h.life){
+   const c=g.imminent(h)?lemon:h.kind==='bolt'?0xb8ff2e:scarlet,f=h.t/h.life;
+   for(let j=0;j<26;j++){const a=at(h,j*TAU/26,h.r,.12),b=at(h,(j+1)*TAU/26,h.r,.12);tube([a.x,a.y,a.z],[b.x,b.y,b.z],.05,.05,c,3)}
+   for(let j=0;j<18;j++){const a=at(h,j*TAU/18,h.r*f,.1),b=at(h,(j+1)*TAU/18,h.r*f,.1);tube([a.x,a.y,a.z],[b.x,b.y,b.z],.035,.035,light,3)}
+   if(h.kind==='bomb'){const x=lerp(h.from.x,h.x,f),z=lerp(h.from.z,h.z,f),y=lerp(h.from.y,h.y+.2,f)+sin(PI*f)*4;oval(x,y,z,.26,.26,.26,sin(g.time*(18+40*f))>0?0xff5a2a:0x23222e,7);glow([x,y,z],.9,0xff7a2a,.7)}
   }
  }
  for(const f of g.rings){
@@ -635,21 +700,100 @@ function details(g){
   const q=g.site,c={getaway:scarlet,drones:0xff5ad1}[g.kind]||(g.objective?aqua:lemon),y=q.y+7;
   for(let j=0;j<9;j++){const v=y+j*8-(g.time*5%8);if(v>q.y+3)tube([q.x,v,q.z],[q.x,v+4.6,q.z],.2,.2,c,4)}
  }
- cityMotion(g);combatFX(g);weather(g);
+ if(g.pages&&!g.isRush&&!g.isStory)for(const q of g.pages)if(dist(q,p)<70){
+  const y=q.y+1.5+.2*sin(g.time*2.4+q.id);
+  base={x:q.x,y,z:q.z,c:cos(g.time*1.6+q.id),s:sin(g.time*1.6+q.id),size:1};
+  box(0,0,0,.86,1.12,.06,light);for(const s of [-1,1]){box(-.2,.24,s*.035,.34,.46,.02,0xff5a4a);box(.2,.24,s*.035,.34,.46,.02,0x2fbfd8);box(0,-.28,s*.035,.74,.4,.02,0xffc93a)}
+  base=null;glow([q.x,y,q.z],1.9,0xfff0b0,.5);
+ }
+ combatFX(g);weather(g);
+ if(p.rope){
+  const e=p.rope.anchor,v=at(p,p.yaw+1.14,.61,2.1),ripe=sweet(p.rope),c=ripe?lemon:p.kit?.trim||aqua;
+  tube(p.grip||[v.x,v.y,v.z],[e.x,e.y,e.z],ripe?.05:.027,ripe?.1:.066,c,5);
+  oval(e.x,e.y,e.z,.19,.19,.19,c,5);glow([e.x,e.y,e.z],ripe?1.5:.9,c,.7);
+ }
+ const ally=g.ally;
+ if(ally?.leap){const l=ally.leap,q=ally.y+13;tube([ally.x,ally.y+2,ally.z],[lerp(l.from.x,l.to.x,.62),q,lerp(l.from.z,l.to.z,.62)],.026,.06,0x8f8bff,4)}
+ for(const f of g.particles)box(f.x,f.y,f.z,.088,.123,.109,f.color,f.color===0x5b5170?0:6);
+ g.inkFrom=used/7;
+ cityMotion(g);
  for(const e of g.enemies)if(dist(e,p)<(e.vehicle||e.drone?95:58)&&inFront(g,e,5)){
   if(e.vehicle)getawayCar(e,g.time);else if(e.drone)droneMesh(e,g.time);else avatar(e,!!e.mimic,g.time);
  }
+ if(ally&&dist(ally,p)<70&&inFront(g,ally,5))avatar(ally,true,g.time);
  if(g.wreck){
   const w=g.wreck;car(w.x,w.z,w.yaw,0x463c5e);
   for(let j=0;j<6;j++){const f=(g.time*.7+j/6)%1;oval(w.x+.5*sin(j*2+g.time),1.2+f*5,w.z+.4*cos(j*3),.35+f*.8,.3+f*.7,.35+f*.8,j%3||f>.3?0x5b5170:0xff7a22,5)}
+  glow([w.x,1.4,w.z],3.4,0xff7a22,.5+.15*sin(g.time*17));
  }
  for(const e of g.defeated)avatar(e,!!e.mimic,g.time);
- for(const f of g.particles)box(f.x,f.y,f.z,.088,.123,.109,f.color);
  avatar(p,true,g.time);
- if(p.rope){
-  const e=p.rope.anchor,v=at(p,p.yaw+1.14,.61,2.1),c=sweet(p.rope)?lemon:p.kit?.trim||aqua;
-  tube(p.grip||[v.x,v.y,v.z],[e.x,e.y,e.z],sweet(p.rope)?.05:.027,sweet(p.rope)?.1:.066,c,5);
-  oval(e.x,e.y,e.z,.19,.19,.19,c,5);
+ g.inkTo=used/7;
+ lights(g);
+}
+// Additive light: soft discs that face the camera, and beams between two points.
+let lit=new Float32Array(1<<15),litUsed=0,view=null;
+function spot(x,y,z,u,v,r,g,b,k){
+ if(litUsed+9>lit.length){const next=new Float32Array(lit.length*2);next.set(lit);lit=next}
+ lit[litUsed++]=x;lit[litUsed++]=y;lit[litUsed++]=z;lit[litUsed++]=u;lit[litUsed++]=v;lit[litUsed++]=r;lit[litUsed++]=g;lit[litUsed++]=b;lit[litUsed++]=k;
+}
+function glow(q,size,color,strength=1){
+ if(!view||strength<=.01)return;
+ const {right:R,up:U}=view,r=((color>>16)&255)/255*strength,g=((color>>8)&255)/255*strength,b=(color&255)/255*strength;
+ for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])spot(q[0]+(R[0]*u+U[0]*v)*size,q[1]+(R[1]*u+U[1]*v)*size,q[2]+(R[2]*u+U[2]*v)*size,u,v,r,g,b,0);
+}
+function beam(a,c,wa,wc,color,strength=1){
+ if(!view||strength<=.01)return;
+ const e=view.eye,d=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],s=[a[0]-e[0],a[1]-e[1],a[2]-e[2]];
+ let n=[d[1]*s[2]-d[2]*s[1],d[2]*s[0]-d[0]*s[2],d[0]*s[1]-d[1]*s[0]];const l=hypot(...n)||1;n=n.map(v=>v/l);
+ const r=((color>>16)&255)/255*strength,g=((color>>8)&255)/255*strength,b=(color&255)/255*strength;
+ for(const [u,v] of [[-1,0],[1,0],[1,1],[-1,0],[1,1],[-1,1]]){const w=v?wc:wa,o=v?c:a;spot(o[0]+n[0]*w*u,o[1]+n[1]*w*u,o[2]+n[2]*w*u,u,v,r,g,b,1)}
+}
+function lights(g){
+ const p=g.p,night=g.night(),near=(q,r)=>dist(q,p)<r&&inFront(g,q,4);
+ if(night>.05)for(const b of blocks){
+  if(!near(b,72))continue;
+  for(const [x,z] of [[b.x-11.2,b.z-8.47],[b.x+11.2,b.z+8.47]]){
+   glow([x,4.05,z],1.35,0xffc27a,.85*night);beam([x,4.05,z],[x,.05,z],.3,2.1,0xffb060,.2*night);
+  }
+  if(!b.park&&b.id%3===1&&sin(g.time*3+b.id)>0)glow([b.x-b.w+2,b.h+7,b.z+b.d-2],1.5,0xff3a2a,.9*night);
+ }
+ const lampsOn=(c,k)=>{for(const s of [-1,1]){
+  const f=at(c,c.yaw,1.99),t=at(c,c.yaw,-1.98),x=cos(c.yaw)*.57*s,z=-sin(c.yaw)*.57*s;
+  glow([f.x+x,.72,f.z+z],.55,0xfff0c0,k);glow([t.x+x,.68,t.z+z],.45,0xff2a2a,k*(c.braking?1:.55));
+  const far=at(c,c.yaw,8.5);beam([f.x+x,.72,f.z+z],[far.x+x*1.6,.15,far.z+z*1.6],.12,1.3,0xffe2a0,.16*k);
+ }};
+ if(night>.15)for(const c of g.street.cars)if(near(c,50))lampsOn(c,night);
+ for(const e of g.enemies){
+  if(!near(e,70))continue;
+  if(e.vehicle)lampsOn(e,max(.5,night));
+  if(e.drone)glow([e.x,e.y,e.z],e.wind>0?1.7:.8,0xff4326,e.wind>0?.9:.5);
+  if(e.shield)glow([e.x,e.y+1.1,e.z],2.1,0xd080ff,.45);
+  if(e.boss==='Conductor'){glow([e.x,e.y+2.3,e.z],1.5+.5*max(0,e.cast||0),0xb8ff2e,.35+.6*max(0,e.cast||0));if(e.cast>0)for(let i=0;i<3;i++)zap([e.x,e.y+3,e.z],[e.x+sin(g.time*31+i*2)*2.4,e.y+4.2+i*.4,e.z+cos(g.time*27+i*3)*2.4],.07,0xc8ff3a,.9,i+floor(g.time*22))}
+ }
+ for(const s of g.shots)glow([s.x,s.y,s.z],.75,s.color||0xff6a2a,.9);
+ for(const r of g.rings){const k=1-r.age/.45;glow([r.x,r.y+1,r.z],r.size*(.5+.4*(1-k)),r.color||0x5affea,k*k*.75)}
+ for(const f of g.particles)if(f.color!==0x5b5170)glow([f.x,f.y,f.z],.26,f.color,min(1,f.life*2.4)*.6);
+ for(const q of caches)if(!g.isRush&&!g.found.has(q.id)&&near(q,70))glow([q.x,q.y+1.6,q.z],2.1,0xffc02a,.5);
+ if(g.isRush){const q=g.ring(g.gate);if(q)glow([q.x,q.y,q.z],6.5,0xffb81a,.2+.05*sin(g.time*6))}
+ if(g.objective)glow([g.site.x,g.site.y+1,g.site.z],5,0x2effdf,.28+.08*sin(g.time*4));
+ if(p.counter>0)glow([p.x,p.y+1.2,p.z],1.5,0x2effdf,.4);
+ if(g.finale)glow([g.finale.foe.x,g.finale.foe.y+1.2,g.finale.foe.z],3.2,g.finale.team?0x9f8bff:0x37ffe1,.35);
+ for(const h of g.hazards){
+  if(h.kind==='bolt'&&h.t>=h.life){zap([h.x+3,h.y+30,h.z+2],[h.x,h.y,h.z],.15,0xd8ff7a,1,h.x*7);glow([h.x,h.y+.6,h.z],4.2,0xc8ff3a,.9)}
+  if(h.kind==='bomb'&&h.t>=h.life)glow([h.x,h.y+1,h.z],5.4,0xff8a2a,1);
+ }
+ if(g.bolt>.25){const a=floor(g.time*2.6)*2.4,x=p.x+sin(a)*130,z=p.z+cos(a)*130;zap([x,120,z],[x+14*sin(a*3),6,z+14*cos(a*5)],1.3,0xc9d4ff,g.bolt,a);glow([x,85,z],60,0x8fa0ff,.35*g.bolt)}
+ // Searchlights over the skyline once it gets dark.
+ if(night>.4&&!g.isRush)for(let i=0;i<3;i++){const x=[-150,150,20][i],z=[60,90,165][i],a=g.time*.21+i*2.2;beam([x,8,z],[x+sin(a)*75,130,z+cos(a*.8)*50-30],1.5,13,i===1?0xff9ad0:0x9ab8ff,.13*(night-.3))}
+}
+// A jagged arc between two points.
+function zap(a,b,w,color,k,seed){
+ let q=a;const n=7;
+ for(let i=1;i<=n;i++){
+  const f=i/n,j=i<n?hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])*.09:0,r=v=>{const s=sin(seed*12.9+i*78.2+v*37.7)*4375.5;return (s-floor(s)-.5)*2*j};
+  const o=[lerp(a[0],b[0],f)+r(1),lerp(a[1],b[1],f)+r(2)*.4,lerp(a[2],b[2],f)+r(3)];
+  beam(q,o,w,w*.8,color,k);beam(q,o,w*.3,w*.25,0xffffff,k);q=o;
  }
 }
 function renderer(canvas){
@@ -662,12 +806,12 @@ function renderer(canvas){
    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
    gl.attachShader(prog,s);
   }
-  gl.bindAttribLocation(prog,0,'pos');gl.bindAttribLocation(prog,1,'tint');gl.bindAttribLocation(prog,2,'mat');
+  gl.bindAttribLocation(prog,0,'pos');gl.bindAttribLocation(prog,1,'tint');gl.bindAttribLocation(prog,2,v===glowVS?'uv':'mat');if(v===glowVS)gl.bindAttribLocation(prog,3,'kind');
   gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
-  return {prog,...Object.fromEntries(['eye','right','up','forward','scale','night','power','wet','bolt'].map(k=>[k,gl.getUniformLocation(prog,k)]))};
+  return {prog,...Object.fromEntries(['eye','right','up','forward','scale','night','power','wet','bolt','ink','back'].map(k=>[k,gl.getUniformLocation(prog,k)]))};
  }
- const main=program(vert,frag),bg=program(skyVS,skyFS);
+ const main=program(vert,frag),bg=program(skyVS,skyFS),shine=program(glowVS,glowFS),lightBuffer=gl.createBuffer();
  const create=arr=>{let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,arr instanceof Float32Array?arr:new Float32Array(arr),gl.STATIC_DRAW);return b};
  districtAtlas(gl,main.prog);
  const quad=create([-1,-1,3,-1,-1,3]);
@@ -708,7 +852,7 @@ function renderer(canvas){
   set(bg,eye,right,up,fwd,fx,fy);mood(bg,g);
   gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.enable(gl.DEPTH_TEST);gl.enableVertexAttribArray(1);gl.enableVertexAttribArray(2);
-  set(main,eye,right,up,fwd,fx,fy);mood(main,g);use(baked);gl.drawArrays(gl.TRIANGLES,0,n);
+  set(main,eye,right,up,fwd,fx,fy);mood(main,g);gl.uniform2f(main.ink,0,0);gl.uniform1f(main.back,0);use(baked);gl.drawArrays(gl.TRIANGLES,0,n);
   for(const b of blocks){
    const dx=b.x-eye[0],dz=b.z-eye[2],fw=dx*sy+dz*cy;
    if(fw< -22||fw>175||abs(dx*cy-dz*sy)>max(0,fw)/fx+54)continue;
@@ -724,8 +868,21 @@ function renderer(canvas){
     else gl.drawArrays(gl.TRIANGLES,b.offset,b.count);
    }
   }
-  g.viewWidth=1/fx+.1;used=0;details(g);
+  g.viewWidth=1/fx+.1;used=0;litUsed=0;view={eye,right,up};details(g);
   use(animated);gl.bufferData(gl.ARRAY_BUFFER,stream.subarray(0,used),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,used/7);
+  // Outline everything that moves, like the inked cover art.
+  if(quality>.7){
+   gl.uniform1f(main.back,.16);const t=.034;
+   for(const [x,y] of [[-1,-.7],[1,-.7],[-1,.7],[1,.7]]){gl.uniform2f(main.ink,x*t*fx,y*t*fy);gl.drawArrays(gl.TRIANGLES,g.inkFrom,g.inkTo-g.inkFrom)}
+   gl.uniform1f(main.back,0);
+  }
+  if(litUsed){
+   set(shine,eye,right,up,fwd,fx,fy);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);gl.enableVertexAttribArray(3);
+   gl.bindBuffer(gl.ARRAY_BUFFER,lightBuffer);gl.bufferData(gl.ARRAY_BUFFER,lit.subarray(0,litUsed),gl.DYNAMIC_DRAW);
+   gl.vertexAttribPointer(0,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(2,2,gl.FLOAT,false,36,12);gl.vertexAttribPointer(1,3,gl.FLOAT,false,36,20);gl.vertexAttribPointer(3,1,gl.FLOAT,false,36,32);
+   gl.drawArrays(gl.TRIANGLES,0,litUsed/9);
+   gl.disableVertexAttribArray(3);gl.depthMask(true);gl.disable(gl.BLEND);
+  }
   return (q,h=0)=>{
    const x=q.x-eye[0],y=q.y+h-eye[1],z=q.z-eye[2];
    const depth=x*fwd[0]+y*fwd[1]+z*fwd[2];

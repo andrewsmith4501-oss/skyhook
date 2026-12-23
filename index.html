@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Skyhook</title>
-<meta name="claude:search" content="Skyhook is a comic-style 3D superhero action game for phone, keyboard or controller. You swing between rooftops on a grappling line, fight street crews, drones and getaway cars, play an eight-mission story with four bosses, roam an open city that turns from sunset to neon night with storms, or race the clock through sky rings. Similar to web-swinging open-world hero games.">
+<meta name="claude:search" content="Skyhook is a comic-style 3D superhero action game for phone, keyboard or controller. You swing between rooftops on a grappling line, fight street crews, drones and getaway cars, play a twelve-mission story with five bosses, comic cutscenes and a partner, roam an open city that turns from sunset to neon night with storms, or race the clock through sky rings. Similar to web-swinging open-world hero games.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#181529">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Skyhook"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -57,8 +57,10 @@
  <div id="bossHP" hidden><i></i></div><div id="timer" hidden></div><div id="chain" hidden></div><div id="signals"></div><div id="message" hidden></div>
  <button id="qte" hidden aria-live="assertive"><span id="qteDial"><i id="qteRing"></i><span id="qteIcon"></span></span><b id="qteKey"></b><span id="qteSay"></span></button>
  <div id="tip"></div>
+ <div id="radio" hidden aria-live="polite"><i id="radioMark"></i><p><b id="radioWho"></b><span id="radioText"></span></p></div>
  <div id="joystick" role="group" aria-label="Move in any direction"><div id="thumb"></div></div>
  <div id="actions3">
+  <button class="ability" id="special" aria-label="Finisher"><svg viewBox="0 0 32 32"><path d="M16 1l3.6 9.4L29 7l-4.6 8.6L32 20l-9.700 1.200L23 31l-7-6.500L9 31l.700-9.800L0 20l7.600-4.400L3 7l9.400 3.400z"/></svg><span>Finish</span></button>
   <button class="ability" id="dodge"><svg viewBox="0 0 32 32"><path d="M4 8h6l7 8-7 8H4l7-8zm11 0h6l7 8-7 8h-6l7-8z"/></svg><span>Dodge</span></button>
   <button class="ability" id="swing"><svg viewBox="0 0 32 32"><path stroke="currentColor" fill="none" stroke-width="3" d="M18 16 27 4M4 15c1 13 15 16 21 5"/><circle cx="16" cy="17" r="5"/><circle cx="27" cy="4" r="3"/></svg>Swing</button>
   <button class="ability" id="fight"><svg viewBox="0 0 32 32"><path d="M4 11h4v5h2V6h4v9h2V4h4v11h2V7h4v9h2v4l-5 8H10l-6-9zm5 7v2h8v4h2v-6z" fill-rule="evenodd"/></svg><span>Fight</span></button>
@@ -69,9 +71,9 @@
 <h2 id="title3"></h2>
 <div id="instructions">
  <p><b>Swing.</b> Hold through the dip, and let go on the way up when the line turns gold. Slide your thumb on the button to look around. Tap Trick in the air. Keep the chain going without landing to earn rep.</p>
- <p><b>Fight.</b> Hold for a combo. Dodge as the warning turns gold, then hit Fight to counter. Chain hits without taking damage to unleash a shockwave.</p>
- <p><b>Strike.</b> Grab a getaway car, then hit the button that flashes before the ring closes. Zip to drones and bounce from one to the next.</p>
- <p id="desktop">WASD to move · Mouse drag or Q/E to look · Space to swing · J to fight · K to dodge · M for map · F to face target</p>
+ <p><b>Fight.</b> Hold for a combo. Dodge as the warning turns gold, then hit Fight to counter. Hits and perfect dodges fill the star. When it is full, tap it for a finishing move, or to heal when no one is near.</p>
+ <p><b>Strike.</b> Grab a getaway car, then hit the button that flashes before the ring closes. Zip to drones and bounce from one to the next. Riot shields only break to a dive, a counter or a finisher.</p>
+ <p id="desktop">WASD to move · Mouse drag or Q/E to look · Space to swing · J to fight · K to dodge · L for finisher · M for map · F to face target</p>
 </div>
 <div id="map3" hidden>
  <canvas width="600" height="600" id="atlas"></canvas>
@@ -80,12 +82,13 @@
  <button class="minor" id="warp">Travel to crime</button>
 </div>
 <div id="outcome" hidden></div>
-<div class="options" id="options"><button class="minor" id="showMap">Map</button><button class="minor" id="again">Restart</button><button class="minor" id="locker">Suits &amp; skills</button><button class="minor" id="volume3">Sound on</button></div>
+<div class="options" id="options"><button class="minor" id="showMap">Map</button><button class="minor" id="again">Restart</button><button class="minor" id="duo" hidden>Echo on</button><button class="minor" id="locker">Suits &amp; skills</button><button class="minor" id="volume3">Sound on</button></div>
 <button class="primary" id="continue3">Resume</button>
 <button class="minor" id="exit3">Main menu</button>
 </div>
 </section>
 <section id="hq" hidden></section>
+<section id="comic" hidden aria-label="Comic cutscene"><div id="panel"></div><p id="caption"></p><footer><span id="comicCount"></span><b>Tap to continue</b><button class="minor" id="comicSkip">Skip</button></footer></section>
 <script src="metro.js"></script><script src="street.js"></script><script src="district.js"></script><script src="renderer.js"></script><script src="audio.js"></script><script src="story.js"></script><script src="hq.js"></script><script src="main.js"></script>
 </body>
 </html>

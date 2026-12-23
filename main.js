@@ -4,6 +4,28 @@ let game,render,mode='roam',modal='home',last=0,lookId,stickId,px,pz,wins=0,endM
 try{muted=localStorage.skyhookMuted==='1';wins=Number(localStorage.skyhook3D)||0}catch{}
 // Prompts name the key you are using: touch, keyboard or controller.
 let device='touch';
+// Radio: short lines in the voice of whoever is on the channel. One at a time, in order.
+const voices={Inez:['#17cfb9','I'],Echo:['#7a5cff','E'],Conductor:['#b8ff2e','C'],Rivet:['#f35616','R'],Sideband:['#24c4c0','S'],Crown:['#8b45e0','K']};
+let lines=[],lineEnd=0;
+function speak(list){if(list)lines.push(...list)}
+function radioTick(dt){
+ const box=el('radio');
+ if(lineEnd>0&&(lineEnd-=dt)>0)return;
+ const next=lines.shift();box.hidden=!next;if(!next)return;
+ const [who,what]=next,[color,mark]=voices[who];box.style.setProperty('--v',color);text('radioMark',mark);text('radioWho',who);text('radioText',what);
+ lineEnd=clip(1.5+what.length*.052,2.4,5.6);note(who==='Conductor'?300:900,who==='Conductor'?300:1300,.07,.05,'square');
+}
+function call(moment){
+ if(!game.isStory||game.spoke[moment])return;game.spoke[moment]=true;speak(radio[game.index][moment]);
+}
+// Contracts tick up from the same events that make the sounds.
+function job(key,n=1){
+ if(mode!=='roam')return;
+ const c=profile.progress(key,n);if(!c)return;
+ const up=profile.earn(c[4]);saveStory();
+ setTimeout(()=>{if(game){tell('Contract done: '+c[1]+' • +'+c[4]+' rep'+(up?' • Rank up!':''),2.8);note(660,1320,.3);note(880,1760,.4)}},1500);
+}
+const jobKeys={perfect:'perfect',counter:'counter',ko:'ko',flow:'flow',trick:'trick',finisher:'finisher',crack:'crack'};
 const keyNames={keyboard:{fight:'J',dodge:'K',swing:'Space'},pad:{fight:'X',dodge:'B',swing:'A'}};
 function showPrompt(q){
  const box=el('qte');box.className=q.key;
@@ -23,37 +45,51 @@ function earn(n,label){
 }
 function fx(name,data){
  if(!game)return;
+ if(jobKeys[name])job(jobKeys[name]);
  switch(name){
   case 'shot':note(870,116,.23);break;
   case 'perfect':tell('Perfect dodge',.65);note(335,1120,.31);buzz(20);break;
   case 'counter':tell('Counter!',.62);note(730,85,.24);break;
   case 'burst':tell('Shockwave!',.72);note(215,37,.4,.3);hiss(.4,900,120,.4);buzz(40);break;
   case 'cache':try{localStorage.skyhookCaches=JSON.stringify([...game.found])}catch{}tell('Roof gem • +1 max health');note(560,1300,.34);break;
-  case 'spawn':tell({getaway:'Getaway car on the move',drones:'Drone swarm overhead'}[game.kind]||'New crime reported',2.2);note(720,455);break;
-  case 'escaped':tell('They got away',2);note(300,90,.5);break;
-  case 'relay':note(450,1190,.3);tell(game.objective?(game.index===6?'She was just here':'Signal linked'):game.index===6?'It’s a trap!':'Stop the couriers',1);break;
-  case 'phase':note(97,270,.4,.3);hiss(.5,300,1800,.25);tell(game.boss.boss+(game.boss.boss==='Echo'?' • Now there are three':' • Shield up'),1);break;
+  case 'spawn':tell({getaway:'Getaway car on the move',drones:'Drone swarm overhead',bombs:'Three charges, one clock'}[game.kind]||'New crime reported',2.2);note(720,455);break;
+  case 'escaped':tell(game.kind==='bombs'?'Too late. No one was hurt':'They got away',2);note(300,90,.5);break;
+  case 'relay':note(450,1190,.3);tell(game.isStory?game.objective?({6:'She was just here',9:'Charge cut'}[game.index]||'Signal linked'):game.index===6?'It’s a trap!':'Stop the couriers':'Charge cut',1);call('mid');break;
+  case 'wave':note(330,660,.3);tell(game.index===10?'Here comes the escort':'More on the way',1.4);call('mid');break;
+  case 'focus':note(520,1560,.35,.16);tell('Focus full • Finisher ready',1.3);buzz(25);break;
+  case 'special':note(180,1400,.4,.2);hiss(.5,300,3200,.4);tell(game.finale.team?'Team finisher!':'Finisher!',1);buzz(40);break;
+  case 'finisher':note(140,28,.6,.45,'sine');hiss(.6,1800,90,.8);buzz(90);break;
+  case 'heal':note(440,1320,.5,.16);tell('Caught your breath • +4 health',1.2);break;
+  case 'block':note(1500,700,.09,.12,'square');hiss(.08,4200,2600,.35);if(!game.told){game.told=true;tell('Shields block the front • Dive or counter',2.4)}break;
+  case 'crack':note(900,120,.3,.25);hiss(.3,3800,500,.6);tell('Shield broken!',.8);buzz(30);break;
+  case 'assist':note(210,70,.12,.12);hiss(.07,1500,600,.2);break;
+  case 'lob':note(300,620,.3,.08);break;
+  case 'blast':note(110,30,.4,.35,'sine');hiss(.45,1200,80,.6);break;
+  case 'baton':note(392,392,.1,.12,'square');setTimeout(()=>note(587,587,.16,.12,'square'),130);break;
+  case 'zap':note(1800,90,.22,.2,'sawtooth');hiss(.25,5200,600,.5);break;
+  case 'phase':note(97,270,.4,.3);hiss(.5,300,1800,.25);tell({Echo:'Echo • Now there are three',Conductor:game.boss.phase===2?'Last movement!':'Second movement'}[game.boss.boss]||game.boss.boss+' • Shield up',1.2);call('phase');break;
   case 'board':note(150,60,.25,.35);hiss(.3,2200,300,.3);buzz(40);break;
   case 'ask':note(data.key==='dodge'?660:data.key==='fight'?520:780,data.key==='dodge'?660:data.key==='fight'?520:780,.12,.16,'square');showPrompt(data);break;
   case 'nice':el('qte').className='good';text('qteSay',data.perfect?'Perfect!':'Nice!');note(560,1500,.24,.18);buzz(data.perfect?30:15);
    if(data.key==='fight'){note(150,36,.2,.35);hiss(.16,1300,240,.6)}else if(data.key==='dodge')hiss(.2,2400,700,.35);else{note(233,690,.16,.12);hiss(.3,900,2600,.2)}break;
   case 'thrown':tell('Shaken off! Grab on again',1.8);note(300,70,.4,.25);break;
   case 'read':tell(data.told?'Too slow!':'Echo knows that combo',data.told?.6:1.5);data.told=true;note(760,300,.2,.12);hiss(.18,700,2400,.14);break;
-  case 'debrief':hub('Result');break;
+  case 'debrief':if(game.index===finalMission&&!profile.seen.includes('ending')){play('ending',()=>hub('Result'));break}hub('Result');break;
   case 'safe':
    note(330,1080,.55);
-   if(game.isStory){award=profile.finish(game.index);saveStory();tell(game.index===5?'Power restored':'Mission clear',1);break}
+   call('clear');if(game.isStory){award=profile.finish(game.index);saveStory();tell(game.index===5?'Power restored':game.index===finalMission?'The city holds':'Mission clear',1);break}
+   if(game.kind==='getaway')job('getaway');if(game.kind==='bombs')job('bombs');
    wins=game.wins;try{localStorage.skyhook3D=wins}catch{}
-   earn(game.reward,{getaway:game.perfects>=(game.site.stages?.length||9)?'Flawless getaway':'Getaway stopped',drones:'Skies clear'}[game.kind]||'Civilian safe');break;
+   earn(game.reward,{getaway:game.perfects>=(game.site.stages?.length||9)?'Flawless getaway':'Getaway stopped',drones:'Skies clear',bombs:'All charges cut'}[game.kind]||'Civilian safe');break;
   case 'hit':note(179,41,.16,.2);hiss(.09,1500,500,.35);buzz(8);break;
   case 'ko':note(179,41,.2,.25);hiss(.16,1200,240,.5);buzz(18);break;
-  case 'boom':note(120,26,.6,.4,'sine');hiss(.7,1100,70,.8);buzz(70);break;
+  case 'boom':if(data.drone)job('drones');note(120,26,.6,.4,'sine');hiss(.7,1100,70,.8);buzz(70);break;
   case 'hurt':note(123,28,.28,.3);buzz(50);break;
   case 'attack':hiss(.1,700,1900,.13);break;
   case 'hook':note(233,690,.14,.1);hiss(.2,900,2600,.1);break;
   case 'flow':note(520+game.flow*40,1040+game.flow*80,.2,.13);buzz(12);break;
   case 'trick':note(400,900,.26,.09);hiss(.3,500,2200,.14);break;
-  case 'bank':if(data>2)earn(data*data*2,'Chain ×'+data);break;
+  case 'bank':if(data>=8)job('chain');if(data>2)earn(data*data*2,'Chain ×'+data);break;
   case 'dodge':hiss(.16,1800,500,.13);break;
   case 'dive':note(620,122,.29);break;
   case 'slam':note(120,36,.31,.35);hiss(.25,800,90,.5);if(data===game.p&&game.kind!=='drones')tell('Dive strike!',.75);break;
@@ -90,6 +126,8 @@ function map(canvas,full){
  if(!game.isRush)for(const q of caches)if(!game.found.has(q.id)){
   c.fillStyle='#ffdb1d';c.save();c.translate(q.x,q.z);c.rotate(PI/4);c.fillRect(-3,-3,6,6);c.restore();
  }
+ if(game.pages)for(const q of game.pages)if(dist(q,p)<48||full&&profile.pages.length>7){c.fillStyle='#fff6dc';c.fillRect(q.x-2,q.z-2.7,4,5.4);c.fillStyle='#ff5a4a';c.fillRect(q.x-1.4,q.z,2.8,2)}
+ if(game.ally){c.fillStyle='#8f7bff';c.beginPath();c.arc(game.ally.x,game.ally.z,2.6,0,TAU);c.fill()}
  if(game.isRush){
   c.strokeStyle='#8a7bd8';c.lineWidth=1.6;c.beginPath();
   for(let i=game.gate;i<min(gates.length,game.gate+(full?99:4));i++)c.lineTo(gates[i].x,gates[i].z);c.stroke();
@@ -117,15 +155,17 @@ function hud(project){
  text('area',zones[zone(p)]);const boss=game.boss;
  el('bossHP').hidden=!boss||boss.hp<=0;
  if(boss)el('bossHP').firstChild.style.width=max(0,boss.hp/boss.maxHP*100)+'%';
- text('totalSaved',game.isStory?'Mission 0'+(game.index+1)+' / 0'+episodes.length:game.isRush?'Best '+(profile.race?clockText(profile.race):'not set'):ranks[profile.rank][0]+' • '+profile.rep);
+ text('totalSaved',game.isStory?'Mission '+(game.index+1)+' / '+episodes.length:game.isRush?'Best '+(profile.race?clockText(profile.race):'not set'):ranks[profile.rank][0]+' • '+profile.rep);
  text('report',game.done?'Area clear':game.isRush?'Ring '+(game.gate+1)+' / '+gates.length:game.title);
+ const sp=el('special');sp.style.setProperty('--fill',game.focus+'%');sp.classList.toggle('ready',game.focus>=100);sp.hidden=game.isRush||!!q;
+ el('display').classList.toggle('finale',!!game.finale);
  text('meters',q?(q.car.stage+(q.phase==='ask'?1:0))+' / '+q.car.stages.length:game.done?(game.isStory?'✓':'Patrolling'):Math.round(hypot(d,target.y-p.y))+' m');
- el('message').hidden=!!q||game.time>endMessage;
+ el('message').hidden=!!q||game.time>endMessage;radioTick(0);
  const timer=game.isRush?clockText(game.split):game.clock>0&&!game.done?'0:'+String(Math.ceil(min(game.clock,59))).padStart(2,'0'):'';
- el('timer').hidden=!timer||(!game.isRush&&game.clock>30);if(timer)text('timer',timer);
+ el('timer').hidden=!timer||(!game.isRush&&game.kind!=='bombs'&&!game.chapter?.timer&&game.clock>30);if(timer)text('timer',timer);
  const dive=game.canDive(foe);
  const label=el('fight').querySelector('span');const charged=p.counter>0&&p.rival?.hp>0&&dist(p,p.rival)<16;
- const prime=game.enemies.some(e=>game.danger(e))||game.shots.some(s=>game.incoming(s));
+ const prime=game.enemies.some(e=>game.danger(e))||game.shots.some(s=>game.incoming(s))||game.hazards.some(h=>game.imminent(h));
  const chain=game.streak>1?game.streak+' HITS':game.flow>1?'CHAIN ×'+game.flow:'',count=el('chain');count.hidden=!chain;
  if(chain){text('chain',chain);count.classList.toggle('air',game.streak<2)}
  el('fight').classList.toggle('counter',!!charged);
@@ -141,6 +181,12 @@ function hud(project){
  el('display').style.boxShadow=p.flash>0?'inset 0 0 90px #ff2328':'none';
  let tip='';
  if(game.isRush)tip=!game.started?'Hold Swing to start the clock':game.gate<3?'Let go when the line turns gold for a boost':game.gate<7&&device==='touch'?'Slide your thumb on Swing to turn the camera':game.p.ground&&game.split>4?'Tap the alert to face the next ring':'';
+ else if(game.finale)tip='';
+ else if(game.focus>=100&&foe&&d<12&&!prime)tip='Tap Finisher!';
+ else if(game.hazards.some(h=>h.kind==='ring'))tip=prime?'Dodge now!':'Dodge through the ring as it turns gold';
+ else if(game.hazards.length)tip=prime?'Dodge now!':'Get out of the circles';
+ else if(foe?.guard&&d<6&&foe.stun<=.3)tip=prime?'Dodge now!':'Shield up • Counter, dive or finish him';
+ else if(game.kind==='bombs'&&game.objective)tip=d>30?'Race to the blue ring • Let go on gold for speed':'Drop into the ring';
  else if(game.objective)tip=game.roof&&target.y-p.y>4&&d<14?'Push into the wall to climb':'Reach the blue ring • Tap the alert to aim';
  else if(q)tip='';
  else if(foe?.vehicle&&d<60)tip=dive?'Tap Grab to jump on!':'Swing to catch up with the car';
@@ -163,7 +209,7 @@ function hud(project){
  else if(!game.done&&Math.abs(target.y-p.y)>4&&d<12)tip=target.y>p.y?'Push into the wall to climb':'Release Swing to drop';
  else if(caches.some(c=>!game.found.has(c.id)&&dist(c,p)<13))tip='Gold gem on the roof • +1 health';
  else if(!game.done&&d>30)tip='Tap the alert to face the target';
- text('tip',tip);el('tip').hidden=!tip;
+ text('tip',tip);el('tip').hidden=!tip||!el('radio').hidden;
  map(el('scope'),false);
  for(let i=0;i<signals.length;i++){
   const n=signals[i],e=i?game.enemies[i-1]:target;
@@ -191,11 +237,11 @@ function panel(which){
  text('exit3',mode==='story'&&which!=='error'?'Mission select':'Main menu');
  text('title3',isMap?'City map':pause?modeName()+' paused':down?'Knocked out':race?'Finish!':'3D unavailable');
  el('map3').hidden=!isMap;el('instructions').hidden=!pause;el('outcome').hidden=pause||isMap;
- el('options').hidden=!pause;el('again').hidden=mode!=='rush';el('locker').hidden=mode==='story';
+ el('options').hidden=!pause;el('duo').hidden=mode!=='roam'||profile.cleared<8;text('duo','Echo '+(profile.solo?'off':'on'));el('again').hidden=mode!=='rush';el('locker').hidden=mode==='story';
  text('continue3',down?(mode==='story'?'Retry mission':mode==='rush'?'Race again':'Retry crime'):race?'Race again':isMap?'Back to city':'Resume');el('continue3').hidden=which==='error';
  text('volume3',muted?'Sound off':'Sound on');
  if(isMap){text('legend',mode==='rush'?'Teal • You   /   Gold • Next ring':'Teal • You   /   Red • Target   /   Gold • Gems '+game.found.size+'/3');map(el('atlas'),true);el('stations').hidden=mode!=='roam';el('warp').hidden=mode!=='roam'||game.done}
- if(down)text('outcome','Dodge on gold, then press Fight to counter.');
+ if(down)text('outcome',game.late?'Out of time. Let go on gold to swing faster.':game.boss?.boss==='Conductor'?'Dodge through his rings, then counter while he is stunned.':'Dodge on gold, then press Fight to counter.');
 }
 function finishRace(){
  const t=game.split,best=!profile.race||t<profile.race,medal=medals.find(m=>t<=m[1])?.[0];
@@ -221,6 +267,7 @@ function goHome(){
 el('dispatch').onclick=center;
 el('pause3').onclick=()=>panel('pause');
 el('radar').onclick=el('showMap').onclick=()=>panel('map');
+el('duo').onclick=()=>{profile.solo=!profile.solo;saveStory();text('duo','Echo '+(profile.solo?'off':'on'));if(profile.solo)game.ally=null;else game.join(suits[4])};
 el('again').onclick=()=>start3D();
 el('locker').onclick=()=>{el('display').inert=false;hub('Suits')};
 el('exit3').onclick=()=>{if(mode==='story'&&modal!=='error'){el('display').inert=false;selected=min(profile.cleared,finalMission);hub()}else goHome()};
@@ -257,7 +304,7 @@ pointer(world,e=>{lookId=e.pointerId;px=e.clientX;pz=e.clientY},e=>{
  const s=3.45/max(440,min(innerWidth,innerHeight));
  game.look((e.clientX-px)*s,(e.clientY-pz)*s*.72);px=e.clientX;pz=e.clientY;
 },e=>{if(lookId===e.pointerId)lookId=null});
-for(const k of ['fight','dodge','swing']){
+for(const k of ['fight','dodge','swing','special']){
  const button=el(k);
  // Slide the same thumb to look around while a button is held. Small wobbles are ignored.
  let sx,sy,sliding;
@@ -269,8 +316,9 @@ for(const k of ['fight','dodge','swing']){
 }
 // The big prompt can be tapped as well as the button it names.
 pointer(el('qte'),()=>{if(game.qte?.phase==='ask')game.action(game.qte.key,true)},()=>{},()=>{for(const k of ['fight','dodge','swing'])game.input[k]=false});
-const actions={KeyJ:'fight',KeyK:'dodge',ShiftLeft:'dodge',Space:'swing'};
+const actions={KeyJ:'fight',KeyL:'special',KeyK:'dodge',ShiftLeft:'dodge',Space:'swing'};
 window.onkeydown=e=>{
+ if(modal==='comic'){if(!e.repeat&&(e.code==='Space'||e.code==='Enter'))turnPage();return}
  if(e.repeat||!game||modal==='home'||modal==='hub')return;
  if(e.code==='Escape'||e.code==='KeyP'||e.code==='KeyM'){
   if(modal==='pause'||modal==='map')resume();else if(!modal)panel(e.code==='KeyM'?'map':'pause');return;
@@ -294,7 +342,7 @@ function gamepad(dt){
  const press=i=>!!pad.buttons[i]?.pressed,edgeOf=(k,on)=>{const was=!!padHeld[k];padHeld[k]=on;return on!==was};
  if(edgeOf('menu',press(9))&&press(9)){if(modal==='pause'||modal==='map')resume();else if(!modal)panel('pause')}
  if(modal)return;
- for(const [k,on] of [['swing',press(0)||press(7)],['fight',press(2)],['dodge',press(1)]])if(edgeOf(k,on)){device='pad';el(k).classList.toggle('held',on);game.action(k,on)}
+ for(const [k,on] of [['swing',press(0)||press(7)],['fight',press(2)],['dodge',press(1)],['special',press(5)]])if(edgeOf(k,on)){device='pad';el(k).classList.toggle('held',on);game.action(k,on)}
  if(edgeOf('aim',press(3))&&press(3))center();
  const dead=v=>abs(v||0)<.16?0:v,x=dead(pad.axes[0]),z=-dead(pad.axes[1]);
  if(stickId==null&&(x||z||padMoving)){game.input.x=x;game.input.z=z;padMoving=!!(x||z)}
@@ -322,7 +370,10 @@ function tick(time){
   if(k.KeyQ||k.KeyE)game.look((k.KeyE?1:-1)*dt*2.4,0);
   if(dt>.05)late++;else late=max(0,late-1);
   if(late>14&&quality>.61){quality*=.77;size();late=0}
-  advance(dt);
+  advance(dt);radioTick(dt);
+  if(game.pages)for(const q of game.pages)if(dist(q,game.p)<2.8&&abs(q.y-game.p.y)<3.4){
+   game.pages=game.pages.filter(x=>x!==q);profile.pages.push(q.id);game.spark(game.p,20,0xfff0b0);job('page');earn(40,'Comic page '+profile.pages.length+' / '+pages.length);note(700,1400,.3);
+  }
   // The soundtrack follows the action.
   const p=game.p,near=game.nearest(),fight=near&&game.started&&dist(near,p)<28;
   heatGoal=clip((game.boss?.hp>0?.35:0)+(fight?.55:0)+(!p.ground?.28:.12)+min(game.flow,6)*.07+(game.isRush?.4:0)+min(game.streak,8)*.04,.12,1);
@@ -331,14 +382,36 @@ function tick(time){
  }
  last=time;requestAnimationFrame(tick);
 }
-function begin(next){mode=next;start3D()}
+// Comic cutscenes. Tap to turn the page.
+let reel=null;
+function play(name,then){
+ const strip=comics[name];if(!strip){then();return}
+ reel={strip,i:-1,then,name};modal='comic';el('hq').hidden=true;el('home').hidden=true;el('display').hidden=true;el('comic').hidden=false;turnPage();
+}
+function turnPage(){
+ if(!reel)return;
+ if(++reel.i>=reel.strip.length){closeComic();return}
+ const [img,who,line]=reel.strip[reel.i],pic=el('panel');
+ pic.classList.remove('in');void pic.offsetWidth;pic.style.backgroundImage='url(art/'+img+'.jpg)';pic.classList.add('in');
+ el('caption').innerHTML='';const b=document.createElement('b'),s=document.createElement('span');b.textContent=who;s.textContent=line;if(who)el('caption').append(b);el('caption').append(s);
+ text('comicCount',(reel.i+1)+' / '+reel.strip.length);hiss(.14,900,2600,.12);
+}
+function closeComic(){const r=reel;reel=null;el('comic').hidden=true;if(!profile.seen.includes(r.name)){profile.seen.push(r.name);saveStory()}r.then()}
+el('comic').onclick=e=>{if(e.target.id!=='comicSkip')turnPage()};el('comicSkip').onclick=closeComic;
+function begin(next){
+ mode=next;
+ if(next==='story'){const name='before'+(selected+1);if(comics[name]&&!profile.seen.includes(name)){play(name,start3D);return}}
+ start3D();
+}
 function start3D(){
  try{
   el('home').hidden=true;el('hq').hidden=true;el('display').hidden=false;
   if(!render){size();render=renderer(world)}
   if(!looping){looping=true;requestAnimationFrame(tick)}
   game=mode==='story'?new Blackout(selected,fx):mode==='rush'?new Rush(fx):new Metro(wins,fx);
-  profile.apply(game);game.closeCamera=0;
+  profile.apply(game);game.closeCamera=0;lines=[];lineEnd=0;el('radio').hidden=true;
+  if(mode==='roam'){game.pages=pages.filter(q=>!profile.pages.includes(q.id));if(profile.cleared>=8&&!profile.solo)game.join(suits[4])}
+  if(mode==='story')call('start');
   try{game.found=new Set(JSON.parse(localStorage.skyhookCaches||'[]').filter(i=>caches[i]))}catch{}
   game.p.hp=game.p.maxHP=8+game.found.size;tipTime=6;endMessage=-1;hp=-1;
   el('dispatch').setAttribute('aria-label',mode==='story'?'Face mission target':mode==='rush'?'Face the next ring':'Locate active crime');

@@ -52,6 +52,25 @@ body{--margin:max(14px,2.9vmin);--control:clamp(63px,10vmin,88px);--safeTop:max(
 #timer{position:absolute;left:50%;top:calc(var(--safeTop) + 58px);transform:translateX(-50%) skew(-6deg);font-size:clamp(34px,6.4vmin,62px);line-height:1;color:var(--cream);text-shadow:-3px 3px #141227,2px 2px #141227,-2px -2px #141227,2px -2px #141227;font-variant-numeric:tabular-nums}
 #fight.counter{background:var(--teal);font-size:calc(var(--control)*.245);box-shadow:0 0 0 4px white,0 0 23px var(--teal)}
 #dodge.prime,#swing.prime,.enemy.gold:before{background:#ffe222;color:var(--ink);box-shadow:0 0 0 3px #fff7dc,0 0 22px #ffc322}
+#special{position:absolute;right:calc(var(--control)*1.3);bottom:calc(var(--control)*1.2);width:calc(var(--control)*.82);font-size:calc(var(--control)*.2);color:#c9bfe0;background:linear-gradient(to top,#8a5cff var(--fill,0%),#2a2342 var(--fill,0%))}
+#special.ready{color:var(--ink);background:#ffe222;box-shadow:0 0 0 3px #fff7dc,0 0 26px #ffc322;animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #fff7dc,0 0 36px #ffc322}}
+.finale #actions3,.finale #joystick,.finale #tip{visibility:hidden}
+#radio{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--safeBottom) + 12px);width:min(92%,430px);display:flex;align-items:center;gap:11px;background:#15122aee;border:2px solid var(--v);border-radius:12px;padding:8px 13px 9px 9px;box-shadow:0 3px #0a071a;text-transform:none}
+#radioMark{flex:0 0 38px;height:38px;border-radius:50%;background:var(--v);color:var(--ink);display:grid;place-items:center;font-size:23px;font-style:normal}
+#radio p{min-width:0;line-height:1.16}
+#radioWho{display:block;color:var(--v);font-weight:400;font-size:15px;text-transform:uppercase;letter-spacing:.04em}
+#radioText{font:600 15px/1.24 Arial,sans-serif;color:var(--cream)}
+#comic{position:absolute;inset:0;z-index:4;background:#0d0a18;display:grid;grid-template-rows:1fr auto auto;padding:var(--safeTop) var(--safeRight) max(14px,env(safe-area-inset-bottom)) var(--safeLeft);gap:14px;cursor:pointer}
+#panel{border:5px solid var(--cream);border-radius:6px;background:#1c1630 center/cover no-repeat;box-shadow:-5px 6px #000;min-height:0;width:100%;max-width:1100px;margin:0 auto}
+#panel.in{animation:page .5s cubic-bezier(.2,.8,.3,1)}
+@keyframes page{from{transform:translateX(9%) rotate(1.4deg);opacity:0}}
+#caption{background:#ffe9a8;color:var(--ink);border:3px solid var(--ink);padding:12px 16px;font:600 17px/1.36 Arial,sans-serif;box-shadow:-3px 4px #000;width:100%;max-width:760px;margin:0 auto;min-height:74px}
+#caption b{display:block;font:400 20px/1 Arcade;text-transform:uppercase;color:#7a3bd0;margin-bottom:5px}
+#comic footer{display:flex;justify-content:space-between;align-items:center;color:#a99fc4;font-size:17px;text-transform:uppercase}
+#comic footer b{font-weight:400}#comic .minor{font-size:17px;min-height:44px;color:var(--cream)}
+#world::after{content:none}
+#display::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,transparent 52%,#12082acc 128%)}
 /* Quick time event */
 #qte{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%) skew(-6deg);background:none;flex-direction:column;gap:10px;--c:#ffcb25;scale:1;transition:none}
 #qte.dodge{--c:var(--cream)}#qte.swing,#qte.good{--c:var(--teal)}#qte.gold{--c:#ffe222}
@@ -72,7 +91,8 @@ body{--margin:max(14px,2.9vmin);--control:clamp(63px,10vmin,88px);--safeTop:max(
  #dispatch{top:calc(var(--safeTop) + clamp(96px,17vmin,149px))}
  #status{padding:8px 11px}
  #topRight{gap:6px}
- #tip{bottom:calc(var(--safeBottom) + var(--control)*2.42);max-width:93%}
+ #tip,#radio{bottom:calc(var(--safeBottom) + var(--control)*2.42)}
+ #tip{max-width:93%}
  #message{top:30%}
  #chain{top:calc(var(--safeTop) + clamp(150px,25vmin,208px))}
  #timer{top:calc(var(--safeTop) + clamp(150px,25vmin,208px))}
@@ -80,6 +100,10 @@ body{--margin:max(14px,2.9vmin);--control:clamp(63px,10vmin,88px);--safeTop:max(
 @media(max-height:590px) and (orientation:landscape){
  body{--control:clamp(51px,15vmin,72px);--margin:12px}
  #tip{max-width:37%}
+ #radio{width:42%;padding:5px 10px 6px 7px;bottom:10px}
+ #radioText{font-size:13px}
+ #radioMark{flex-basis:30px;height:30px;font-size:18px}
+ #comic{gap:8px}#caption{min-height:0;padding:7px 12px;font-size:15px}
  #status{padding:7px 10px}
  #dispatch{padding:6px 10px;min-height:38px}
  #message{top:22%}

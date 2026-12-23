@@ -2,10 +2,11 @@
 let profile=new Profile(),storageOK=true;
 try{profile=new Profile(JSON.parse(localStorage.skyhookBlackout1||'{}'))}catch{storageOK=false}
 function saveStory(){
- try{const {cleared,suit,skills,rep,tour}=profile;localStorage.skyhookBlackout1=JSON.stringify({cleared,suit,skills,rep,tour});storageOK=true}catch{storageOK=false}
+ try{const {cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone}=profile;localStorage.skyhookBlackout1=JSON.stringify({cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone});storageOK=true}catch{storageOK=false}
 }
 let selected=min(finalMission,profile.cleared),viewSuit=profile.suit,award=false;
-const bosses=['Rivet','Sideband','Crown','Echo'];
+const bosses=['Rivet','Sideband','Crown','Echo','Conductor','Conductor'],faces=[0,1,2,3,4,4],actNames=['Blackout','Blackout','Blackout','Aftermath','Overture','Finale'];
+const mission2=i=>String(i+1).padStart(2,'0');
 const lockIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3h2v12H4V10zm3 0h6V7a3 3 0 0 0-6 0z" fill-rule="evenodd"/></svg>';
 const colorHex=n=>'#'+n.toString(16).padStart(6,'0');
 function outfit(kit){
@@ -25,17 +26,24 @@ function outfit(kit){
  <path d="M187 218L145 257H165L155 288 196 242H176Z" stroke-width="4" fill="${colorHex(kit.trim)}"/>
  </g></svg>`;
 }
+const comics={
+ before1:[['panel-city','','The city runs on one grid. Eleven million people, one heartbeat.'],['panel-dark','Inez','Harbor just dropped off my board. That is not a fault. Somebody turned it off.'],['panel-hero','','Nobody asked you to go. You were already on the edge of the roof.']],
+ before7:[['panel-city','','For three weeks, the lights stayed on. People started waving at the rooftops.'],['panel-echo','','Then someone waved back, and it wasn’t you.']],
+ before9:[['panel-roof','Echo','He showed me your videos every night. He said, “This is what the audience loves.”'],['panel-maestro','Echo','He never told me his name. He conducts. We play.'],['panel-duo','Inez','Then let’s go off script.']],
+ before12:[['panel-tower','Conductor','Eleven years I tuned this city, and no one ever heard the music.'],['panel-maestro','Conductor','Tonight you will all listen. And then, silence.'],['panel-roof','Echo','I know how this one ends. He wrote it for me. I would like to change it.']],
+ ending:[['panel-dawn','','The sun came up the way it always does. This time, a lot of people were outside to see it.'],['panel-duo','Inez','I left the channel open. In case either of you wants breakfast.'],['panel-hero','','Two lines over the city. Still learning each other’s rhythm.']]
+};
 function hub(page='Story'){
- modal='hub';reset();el('home').hidden=true;el('display').hidden=true;el('dialog3').hidden=true;heatGoal=.22;
+ modal='hub';reset();el('home').hidden=true;el('display').hidden=true;el('dialog3').hidden=true;el('comic').hidden=true;heatGoal=.22;
  const h=el('hq');h.hidden=false;
  const c=episodes[selected],act=floor(selected/2),complete=page==='Result',final=selected===finalMission;
  let content='';
  if(page==='Story'||complete){
   const reward=(!complete&&selected<profile.cleared)||complete&&!award?'Mission cleared':'+1 skill point'+(selected%2?'  /  '+suits[act+1].name+' suit':'');
-  const steps=episodes.map((v,i)=>`<button aria-label="Mission ${i+1} ${i>profile.cleared?'locked':v.title}" data-mission="${i}" ${i>profile.cleared?'disabled':''} class="${selected===i?'current':''}">${i>profile.cleared?lockIcon:(i<profile.cleared?'✓ ':'')+'0'+(i+1)}</button>`).join('');
-  content=`<div class="feature"><div class="poster" style="--face:${act*100/3}%"><div class="stamp"><small>${act>2?'AFTERMATH':'BLACKOUT'} &nbsp; / &nbsp; ACT 0${act+1}</small>${bosses[act]}</div></div>
+  const steps=episodes.map((v,i)=>`<button aria-label="Mission ${i+1} ${i>profile.cleared?'locked':v.title}" data-mission="${i}" ${i>profile.cleared?'disabled':''} class="${selected===i?'current':''}">${i>profile.cleared?lockIcon:(i<profile.cleared?'✓ ':'')+mission2(i)}</button>`).join('');
+  content=`<div class="feature"><div class="poster" style="--face:${faces[act]*25}%"><div class="stamp"><small>${actNames[act]} &nbsp; / &nbsp; ACT 0${act+1}</small>${bosses[act]}</div></div>
   <div class="copy">
-  <div class="kicker">${complete?(final?'Campaign complete':'Mission clear'):'Mission 0'+(selected+1)+' &nbsp; / &nbsp; '+c.district}</div>
+  <div class="kicker">${complete?(final?'Campaign complete':'Mission clear'):'Mission '+mission2(selected)+' &nbsp; / &nbsp; '+c.district}</div>
   <h2>${complete&&c.finale||(complete&&selected===5?'Lights on':c.title)}</h2>
   <p>${complete?c.end:c.brief}</p>
   ${complete?'':'<p class="hint">'+c.hint+'</p>'}
@@ -47,15 +55,22 @@ function hub(page='Story'){
   const k=suits[viewSuit],ready=viewSuit*2<=profile.cleared;
   content=`<div class="feature"><div class="doll">${outfit(k)}</div><div class="copy">
    <div class="kicker">Suit locker &nbsp; / &nbsp; ${1+floor(profile.cleared/2)} of ${suits.length}</div><h2>${k.name}</h2>
-   <p>${ready?'Wear this suit everywhere: story, free roam and Sky Race.':'Defeat '+['',...bosses][viewSuit]+' in mission 0'+(viewSuit*2)+' to unlock this suit.'}</p>
+   <p>${ready?'Wear this suit everywhere: story, free roam and Sky Race.':(viewSuit===5?'Clear':'Defeat '+['',...bosses][viewSuit]+' in')+' mission '+viewSuit*2+' to unlock this suit.'}</p>
    <div id="swatches">${suits.map((s,i)=>`<button aria-label="${s.name}" data-kit="${i}" style="background:linear-gradient(120deg,${colorHex(s.coat)} 65%,${colorHex(s.scarf)} 66%)" class="${i===viewSuit?'pick':''}">${i*2>profile.cleared?lockIcon:i===profile.suit?'✓':''}</button>`).join('')}</div>
    <button id="equip" class="primary launch" ${!ready||viewSuit===profile.suit?'disabled':''}>${!ready?'Locked':viewSuit===profile.suit?'Equipped':'Equip suit'}</button>
   </div></div>`;
+ }else if(page==='City'){
+  const next=4-profile.pages.length%4;
+  content=`<div id="skillsBody"><h2>Contracts</h2><p>Finish these in free roam. A new one opens each time.</p>
+  <div id="jobs">${profile.jobs.map(j=>{const c=contracts[j.id];return `<div><strong>${c[1]}</strong><span>${c[2]}</span><i><u style="width:${min(100,j.n/c[3]*100)}%"></u></i><em>${min(j.n,c[3])} / ${c[3]} &nbsp; +${c[4]} rep</em></div>`}).join('')}</div>
+  <h2 class="second">Comic pages</h2><p>${profile.pages.length===pages.length?'You found every page. Read them in order, like a book.':profile.pages.length+' of '+pages.length+' found. They glow on rooftops across the city. Every fourth page is worth a skill point, '+next+' to go.'}</p>
+  <div id="pages">${pages.map(q=>profile.pages.includes(q.id)?`<article><strong>${q.title}</strong><p>${q.text}</p></article>`:`<article class="lost"><strong>${lockIcon} Page ${q.id+1}</strong><p>${zones[zone(q)].toLowerCase().replace(/\b./g,m=>m.toUpperCase())}</p></article>`).join('')}</div>
+  <h2 class="second">Cutscenes</h2><div id="reels">${Object.keys(comics).filter(k=>profile.seen.includes(k)||profile.cleared>=(k==='ending'?episodes.length:+k.slice(6))).map(k=>`<button class="minor" data-reel="${k}">${k==='ending'?'Ending':'Act '+({1:1,7:4,9:5,12:6}[k.slice(6)])}</button>`).join('')||'<p>None watched yet.</p>'}</div></div>`;
  }else{
   const r=profile.rank,up=ranks[r+1],from=ranks[r][1],pct=up?(profile.rep-from)/(up[1]-from)*100:100;
   content=`<div id="skillsBody"><div class="skillHead"><h2>Skills</h2><button class="minor" id="refund" ${!profile.skills.length?'disabled':''}>Refund all</button></div>
   <div id="rank"><div><span>${ranks[r][0]}</span><b>${profile.rep}${up?' / '+up[1]:''} rep</b></div><i><u style="width:${pct}%"></u></i></div>
-  <p>Earn a point from each new mission and each rank. Free roam crimes and long swing chains earn rep.</p>
+  <p>Earn a point from each new mission, each rank and every fourth comic page.</p>
   <div id="tree">${['Combat','Evasion','Traversal'].map((title,i)=>`<div><div class="kicker">${title}</div>${[2*i,2*i+1,6+i].map(j=>{
    const owned=profile.skills.includes(j),blocked=needs(j)>=0&&!profile.skills.includes(needs(j));
    return `<button data-learn="${j}" class="${owned?'learned':''}" ${owned||blocked||profile.points<1?'disabled':''}>
@@ -64,8 +79,8 @@ function hub(page='Story'){
   }).join('')}</div>`).join('')}</div></div>`;
  }
  h.innerHTML=`<div id="hqWrap"><nav><button aria-label="Main menu" id="homeBtn"><svg viewBox="0 0 24 24"><path d="M11 3L2 12l9 9 3-3-4-4h12v-4H10l4-4z"/></svg></button>
- ${['Story','Suits','Skills'].map(s=>`<button class="${s===page||complete&&s==='Story'?'lit':''}" data-tab="${s}">${s}</button>`).join('')}
- <span>★ ${profile.points} PT${profile.points===1?'':'S'}</span></nav>${content}
+ ${['Story','Suits','Skills','City'].map(s=>`<button class="${s===page||complete&&s==='Story'?'lit':''}" data-tab="${s}">${s}</button>`).join('')}
+ <span aria-label="${profile.points} skill points">★ ${profile.points}</span></nav>${content}
  ${storageOK?'':'<p>Storage unavailable. Progress lasts until you leave this page.</p>'}</div>`;
  h.scrollTop=0;el('homeBtn').onclick=goHome;
  for(const b of h.querySelectorAll('[data-tab]'))b.onclick=()=>{if(complete)selected=min(profile.cleared,finalMission);viewSuit=profile.suit;hub(b.dataset.tab)};
@@ -74,6 +89,7 @@ function hub(page='Story'){
  for(const b of h.querySelectorAll('[data-learn]'))b.onclick=()=>{
   const scroll=h.scrollTop;if(profile.buy(+b.dataset.learn)){note(520,1040,.2);saveStory();hub('Skills');h.scrollTop=scroll}
  };
+ for(const b of h.querySelectorAll('[data-reel]'))b.onclick=()=>play(b.dataset.reel,()=>hub('City'));
  if(el('refund'))el('refund').onclick=()=>{profile.skills=[];saveStory();hub('Skills')};
  if(el('equip'))el('equip').onclick=()=>{if(viewSuit*2<=profile.cleared){profile.suit=viewSuit;saveStory();hub('Suits')}};
  if(el('launch'))el('launch').onclick=()=>{
