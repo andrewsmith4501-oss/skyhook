@@ -30,7 +30,7 @@ class Profile{
  constructor(data={}){
   this.cleared=Number.isInteger(data?.cleared)?clip(data.cleared,0,episodes.length):0;
   this.rep=Number.isFinite(data?.rep)?max(0,floor(data.rep)):0;
-  this.race=Number.isFinite(data?.race)&&data.race>5?data.race:0;
+  this.race=Number.isFinite(data?.lap)&&data.lap>5?data.lap:0; // saved as lap: times from before the pendulum swing don't compare
   this.suit=0;this.skills=[];
   if(Number.isInteger(data?.suit)&&data.suit>=0&&data.suit<suits.length&&data.suit*2<=this.cleared)this.suit=data.suit;
   if(Array.isArray(data?.skills))talents.forEach((_,i)=>{if(data.skills.includes(i))this.buy(i)});

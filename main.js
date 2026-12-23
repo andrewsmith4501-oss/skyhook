@@ -2,6 +2,14 @@
 const el=id=>document.getElementById(id),world=el('world');
 let game,render,mode='roam',modal='home',last=0,lookId,stickId,px,pz,wins=0,endMessage=0,keyboard={},tipTime=0,looping=false;
 try{muted=localStorage.skyhookMuted==='1';wins=Number(localStorage.skyhook3D)||0}catch{}
+// Prompts name the key you are using: touch, keyboard or controller.
+let device='touch';
+const keyNames={keyboard:{fight:'J',dodge:'K',swing:'Space'},pad:{fight:'X',dodge:'B',swing:'A'}};
+function showPrompt(q){
+ const box=el('qte');box.className=q.key;
+ el('qteIcon').innerHTML=el(q.key).querySelector('svg').outerHTML;
+ text('qteKey',keyNames[device]?.[q.key]||{fight:'Fight',dodge:'Dodge',swing:'Swing'}[q.key]);text('qteSay',q.say);
+}
 const buzz=n=>{try{navigator.vibrate?.(n)}catch{}};
 const clockText=s=>floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0');
 function tell(msg,duration=1.65){
@@ -25,13 +33,18 @@ function fx(name,data){
   case 'escaped':tell('They got away',2);note(300,90,.5);break;
   case 'relay':note(450,1190,.3);tell(game.objective?(game.index===6?'She was just here':'Signal linked'):game.index===6?'It’s a trap!':'Stop the couriers',1);break;
   case 'phase':note(97,270,.4,.3);hiss(.5,300,1800,.25);tell(game.boss.boss+(game.boss.boss==='Echo'?' • Now there are three':' • Shield up'),1);break;
+  case 'board':note(150,60,.25,.35);hiss(.3,2200,300,.3);buzz(40);break;
+  case 'ask':note(data.key==='dodge'?660:data.key==='fight'?520:780,data.key==='dodge'?660:data.key==='fight'?520:780,.12,.16,'square');showPrompt(data);break;
+  case 'nice':el('qte').className='good';text('qteSay',data.perfect?'Perfect!':'Nice!');note(560,1500,.24,.18);buzz(data.perfect?30:15);
+   if(data.key==='fight'){note(150,36,.2,.35);hiss(.16,1300,240,.6)}else if(data.key==='dodge')hiss(.2,2400,700,.35);else{note(233,690,.16,.12);hiss(.3,900,2600,.2)}break;
+  case 'thrown':tell('Shaken off! Grab on again',1.8);note(300,70,.4,.25);break;
   case 'read':tell(data.told?'Too slow!':'Echo knows that combo',data.told?.6:1.5);data.told=true;note(760,300,.2,.12);hiss(.18,700,2400,.14);break;
   case 'debrief':hub('Result');break;
   case 'safe':
    note(330,1080,.55);
    if(game.isStory){award=profile.finish(game.index);saveStory();tell(game.index===5?'Power restored':'Mission clear',1);break}
    wins=game.wins;try{localStorage.skyhook3D=wins}catch{}
-   earn(game.reward,{getaway:'Getaway stopped',drones:'Skies clear'}[game.kind]||'Civilian safe');break;
+   earn(game.reward,{getaway:game.perfects>=(game.site.stages?.length||9)?'Flawless getaway':'Getaway stopped',drones:'Skies clear'}[game.kind]||'Civilian safe');break;
   case 'hit':note(179,41,.16,.2);hiss(.09,1500,500,.35);buzz(8);break;
   case 'ko':note(179,41,.2,.25);hiss(.16,1200,240,.5);buzz(18);break;
   case 'boom':note(120,26,.6,.4,'sine');hiss(.7,1100,70,.8);buzz(70);break;
@@ -91,7 +104,7 @@ const signals=Array.from({length:5},(_,i)=>{
 });
 let hp=-1;
 function hud(project){
- const p=game.p,foe=game.nearest(),target=foe||game.site,d=dist(target,p);
+ const p=game.p,q=game.qte,foe=game.nearest(),target=foe||game.site,d=dist(target,p);
  if(hp!==p.hp){
   hp=p.hp;el('hp').innerHTML='<i></i>'.repeat(hp)+'<i class="lost"></i>'.repeat(max(0,p.maxHP-hp));
   el('hp').setAttribute('aria-label',hp+' health');
@@ -101,8 +114,8 @@ function hud(project){
  if(boss)el('bossHP').firstChild.style.width=max(0,boss.hp/boss.maxHP*100)+'%';
  text('totalSaved',game.isStory?'Mission 0'+(game.index+1)+' / 0'+episodes.length:game.isRush?'Best '+(profile.race?clockText(profile.race):'not set'):ranks[profile.rank][0]+' • '+profile.rep);
  text('report',game.done?'Area clear':game.isRush?'Ring '+(game.gate+1)+' / '+gates.length:game.title);
- text('meters',game.done?(game.isStory?'✓':'Patrolling'):Math.round(hypot(d,target.y-p.y))+' m');
- el('message').hidden=game.time>endMessage;
+ text('meters',q?(q.car.stage+(q.phase==='ask'?1:0))+' / '+q.car.stages.length:game.done?(game.isStory?'✓':'Patrolling'):Math.round(hypot(d,target.y-p.y))+' m');
+ el('message').hidden=!!q||game.time>endMessage;
  const timer=game.isRush?clockText(game.split):game.clock>0&&!game.done?'0:'+String(Math.ceil(min(game.clock,59))).padStart(2,'0'):'';
  el('timer').hidden=!timer||(!game.isRush&&game.clock>30);if(timer)text('timer',timer);
  const dive=game.canDive(foe);
@@ -112,15 +125,20 @@ function hud(project){
  if(chain){text('chain',chain);count.classList.toggle('air',game.streak<2)}
  el('fight').classList.toggle('counter',!!charged);
  el('dodge').classList.toggle('prime',prime&&p.cooldown<=0);
- el('swing').classList.toggle('prime',sweet(p.rope));
- let v=charged?'Counter':dive?(foe.drone?'Zip':'Dive'):'Fight';if(label.textContent!==v)label.textContent=v;
- const trick=!prime&&!p.ground&&!p.wall&&!p.tricked,word=trick?'Trick':'Dodge',dl=el('dodge').querySelector('span');if(dl.textContent!==word)dl.textContent=word;
- el('dodge').classList.toggle('spent',p.cooldown>0);
+ el('swing').classList.toggle('prime',sweet(p.rope)||game.qte?.phase==='ask'&&game.qte.key==='swing');
+ let v=q?'Fight':charged?'Counter':dive?(foe.vehicle?'Grab':foe.drone?'Zip':'Dive'):'Fight';if(label.textContent!==v)label.textContent=v;
+ const trick=!q&&!prime&&!p.ground&&!p.wall&&!p.tricked,word=trick?'Trick':'Dodge',dl=el('dodge').querySelector('span');if(dl.textContent!==word)dl.textContent=word;
+ el('dodge').classList.toggle('spent',p.cooldown>0&&!q);
+ if(q?.phase==='ask'){el('dodge').classList.toggle('prime',q.key==='dodge');el('fight').classList.toggle('prime',q.key==='fight')}else el('fight').classList.remove('prime');
+ el('display').classList.toggle('riding',!!q);el('qte').hidden=!q||q.phase==='ready'||q.phase==='end'&&q.t>.5;
+ if(q){for(const k of ['fight','dodge','swing'])el(k).classList.toggle('off',q.phase!=='ask'||q.key!==k);if(q.phase==='ask')el('qteRing').style.transform='scale('+(1.75-.75*clip(q.t/(q.limit*.8),0,1)).toFixed(3)+')',el('qte').classList.toggle('gold',q.t>q.limit*.55)}
+ else for(const k of ['fight','dodge','swing'])el(k).classList.remove('off');
  el('display').style.boxShadow=p.flash>0?'inset 0 0 90px #ff2328':'none';
  let tip='';
  if(game.isRush)tip=!game.started?'Hold Swing to start the clock':game.gate<2?'Let go when the line turns gold for a boost':'';
  else if(game.objective)tip=game.roof&&target.y-p.y>4&&d<14?'Push into the wall to climb':'Reach the blue ring • Tap the alert to aim';
- else if(foe?.vehicle&&d<60)tip=dive?'Dive onto the roof!':!p.ground?'':'Swing up, then Dive onto the car';
+ else if(q)tip='';
+ else if(foe?.vehicle&&d<60)tip=dive?'Tap Grab to jump on!':'Swing to catch up with the car';
  else if(foe?.drone&&d<40)tip=prime?'Dodge now!':dive?'Tap Zip to strike and bounce':'Get closer to the swarm';
  else if(game.isStory&&!game.started&&d>30)tip='Hold Swing to approach • Tap the alert to aim';
  else if(!game.started)tip='Move with the stick • Drag to look';
@@ -144,7 +162,7 @@ function hud(project){
  map(el('scope'),false);
  for(let i=0;i<signals.length;i++){
   const n=signals[i],e=i?game.enemies[i-1]:target;
-  if(!e||game.done||(i&&dist(e,p)>(e.drone||e.vehicle?44:26))||(!i&&!game.isRush&&d<16&&abs(e.y-p.y)<5)){n.hidden=true;continue}
+  if(!e||game.done||(i&&dist(e,p)>(e.drone||e.vehicle?44:26))||q||(!i&&!game.isRush&&d<16&&abs(e.y-p.y)<5)){n.hidden=true;continue}
   const loc=project(e,i?(e.drone?.9:e.vehicle?2.3:e.heavy?3.11:2.64):game.isRush?0:3.55);
   if(!i&&game.isRush&&loc.depth>1&&loc.x>.05&&loc.x<.95&&loc.y>.15&&loc.y<.85&&d<60){n.hidden=true;continue}
   if(i&&(loc.depth<1||loc.x<0||loc.x>1||loc.y<.06||loc.y>.95)){n.hidden=true;continue}
@@ -163,7 +181,7 @@ function reset(){
 }
 const modeName=()=>mode==='story'?'Mission':mode==='rush'?'Race':'Patrol';
 function panel(which){
- modal=which;reset();const isMap=which==='map',pause=which==='pause',down=which==='down',race=which==='race';
+ modal=which;reset();blow(0);const isMap=which==='map',pause=which==='pause',down=which==='down',race=which==='race';
  heatGoal=.18;el('dialog3').hidden=false;el('display').inert=true;
  text('exit3',mode==='story'&&which!=='error'?'Mission select':'Main menu');
  text('title3',isMap?'City map':pause?modeName()+' paused':down?'Knocked out':race?'Finish!':'3D unavailable');
@@ -191,7 +209,7 @@ function center(){
  game.yaw=bear(p,e);game.pitch=clip(atan2(p.y-e.y,dist(p,e))+.22,-.41,.91);p.yaw=game.yaw;
 }
 function goHome(){
- modal='home';if(game)reset();heatGoal=.3;
+ modal='home';if(game)reset();blow(0);heatGoal=.3;
  el('hq').hidden=true;el('dialog3').hidden=true;el('display').hidden=true;el('display').inert=false;el('home').hidden=false;
  text('best',ranks[profile.rank][0]+' • '+profile.rep+' rep');
 }
@@ -212,7 +230,7 @@ el('rushBtn').onclick=()=>{audio();begin('rush')};
 function pointer(obj,start,move,end){
  const ids=new Set();
  obj.onpointerdown=e=>{
-  if(modal||e.button!==0)return;e.preventDefault();audio();try{obj.setPointerCapture(e.pointerId)}catch{}ids.add(e.pointerId);start(e);
+  if(modal||e.button!==0)return;e.preventDefault();audio();device='touch';try{obj.setPointerCapture(e.pointerId)}catch{}ids.add(e.pointerId);start(e);
  };
  obj.onpointermove=e=>{if(!modal&&ids.has(e.pointerId))move(e)};
  obj.onlostpointercapture=obj.onpointerup=obj.onpointercancel=e=>{if(ids.delete(e.pointerId)&&!modal)end(e)};
@@ -237,6 +255,8 @@ for(const k of ['fight','dodge','swing']){
  const button=el(k);
  pointer(button,()=>{button.classList.add('held');game.action(k,true)},()=>{},()=>{button.classList.remove('held');game.action(k,false)});
 }
+// The big prompt can be tapped as well as the button it names.
+pointer(el('qte'),()=>{if(game.qte?.phase==='ask')game.action(game.qte.key,true)},()=>{},()=>{for(const k of ['fight','dodge','swing'])game.input[k]=false});
 const actions={KeyJ:'fight',KeyK:'dodge',ShiftLeft:'dodge',Space:'swing'};
 window.onkeydown=e=>{
  if(e.repeat||!game||modal==='home'||modal==='hub')return;
@@ -244,7 +264,7 @@ window.onkeydown=e=>{
   if(modal==='pause'||modal==='map')resume();else if(!modal)panel(e.code==='KeyM'?'map':'pause');return;
  }
  if(modal)return;
- keyboard[e.code]=true;
+ device='keyboard';keyboard[e.code]=true;
  if(e.code==='KeyF')center();
  if(actions[e.code]){e.preventDefault();audio();game.action(actions[e.code],true)}
 };
@@ -262,7 +282,7 @@ function gamepad(dt){
  const press=i=>!!pad.buttons[i]?.pressed,edgeOf=(k,on)=>{const was=!!padHeld[k];padHeld[k]=on;return on!==was};
  if(edgeOf('menu',press(9))&&press(9)){if(modal==='pause'||modal==='map')resume();else if(!modal)panel('pause')}
  if(modal)return;
- for(const [k,on] of [['swing',press(0)||press(7)],['fight',press(2)],['dodge',press(1)]])if(edgeOf(k,on)){el(k).classList.toggle('held',on);game.action(k,on)}
+ for(const [k,on] of [['swing',press(0)||press(7)],['fight',press(2)],['dodge',press(1)]])if(edgeOf(k,on)){device='pad';el(k).classList.toggle('held',on);game.action(k,on)}
  if(edgeOf('aim',press(3))&&press(3))center();
  const dead=v=>abs(v||0)<.16?0:v,x=dead(pad.axes[0]),z=-dead(pad.axes[1]);
  if(stickId==null&&(x||z||padMoving)){game.input.x=x;game.input.z=z;padMoving=!!(x||z)}
@@ -295,6 +315,7 @@ function tick(time){
   const p=game.p,near=game.nearest(),fight=near&&game.started&&dist(near,p)<28;
   heatGoal=clip((game.boss?.hp>0?.35:0)+(fight?.55:0)+(!p.ground?.28:.12)+min(game.flow,6)*.07+(game.isRush?.4:0)+min(game.streak,8)*.04,.12,1);
   if(!modal||modal==='race'||modal==='down')hud(render(game));
+  blow(p.ground||modal?0:p.dive?30:p.speed);
  }
  last=time;requestAnimationFrame(tick);
 }

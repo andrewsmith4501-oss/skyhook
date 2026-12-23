@@ -1,6 +1,6 @@
 'use strict';
 // Everything you hear is synthesized here: a layered synthwave loop that follows the action, plus effects.
-let ac,master,musicBus,noiseBuffer,muted=false,beat=0,nextBeat=0,heat=0,heatGoal=.25,musicTimer=0;
+let ac,wind,master,musicBus,noiseBuffer,muted=false,beat=0,nextBeat=0,heat=0,heatGoal=.25,musicTimer=0;
 function audio(){
  if(muted)return;
  try{
@@ -11,10 +11,19 @@ function audio(){
    musicBus=ac.createGain();musicBus.gain.value=.34;musicBus.connect(master);
    noiseBuffer=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
    const d=noiseBuffer.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+   // Wind that rises with your speed.
+   const gust=ac.createBufferSource(),band=ac.createBiquadFilter();wind=ac.createGain();
+   gust.buffer=noiseBuffer;gust.loop=true;band.type='bandpass';band.Q.value=.7;band.frequency.value=500;wind.gain.value=0;wind.tone=band;
+   gust.connect(band);band.connect(wind);wind.connect(master);gust.start();
    nextBeat=ac.currentTime+.08;musicTimer=setInterval(compose,70);
   }
   if(ac.state==='suspended')ac.resume();
  }catch{}
+}
+function blow(speed){
+ if(!wind)return;
+ const k=clip((speed-13)/22,0,1),t=ac.currentTime;
+ wind.gain.setTargetAtTime(k*k*.3,t,.09);wind.tone.frequency.setTargetAtTime(380+1300*k,t,.12);
 }
 function setMuted(v){
  muted=v;try{localStorage.skyhookMuted=v?'1':'0'}catch{}

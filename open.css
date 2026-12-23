@@ -52,6 +52,21 @@ body{--margin:max(14px,2.9vmin);--control:clamp(63px,10vmin,88px);--safeTop:max(
 #timer{position:absolute;left:50%;top:calc(var(--safeTop) + 58px);transform:translateX(-50%) skew(-6deg);font-size:clamp(34px,6.4vmin,62px);line-height:1;color:var(--cream);text-shadow:-3px 3px #141227,2px 2px #141227,-2px -2px #141227,2px -2px #141227;font-variant-numeric:tabular-nums}
 #fight.counter{background:var(--teal);font-size:calc(var(--control)*.245);box-shadow:0 0 0 4px white,0 0 23px var(--teal)}
 #dodge.prime,#swing.prime,.enemy.gold:before{background:#ffe222;color:var(--ink);box-shadow:0 0 0 3px #fff7dc,0 0 22px #ffc322}
+/* Quick time event */
+#qte{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%) skew(-6deg);background:none;flex-direction:column;gap:10px;--c:#ffcb25;scale:1;transition:none}
+#qte.dodge{--c:var(--cream)}#qte.swing,#qte.good{--c:var(--teal)}#qte.gold{--c:#ffe222}
+#qteDial{position:relative;display:grid;place-items:center;width:clamp(92px,17vmin,150px);aspect-ratio:1;border-radius:50%;background:var(--c);color:var(--ink);border:5px solid var(--ink);box-shadow:0 0 0 4px #fff7dc,0 5px 0 5px #0a071a}
+#qteIcon svg{font-size:clamp(50px,9vmin,80px)}
+#qteRing{position:absolute;inset:-9px;border:6px solid var(--c);border-radius:50%;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--ink)}
+#qte.good #qteRing{display:none}
+#qte.good #qteDial{scale:1.16}
+#qteKey,#qteSay{position:relative;z-index:1}
+#qteKey{font-weight:400;font-size:clamp(34px,7vmin,64px);line-height:1;color:var(--c);margin-top:20px;text-shadow:-3px 3px #141227,2px 2px #141227,-2px -2px #141227,2px -2px #141227}
+#qteSay{background:var(--ink);color:var(--cream);border-radius:8px;padding:.4em .8em;font-size:clamp(18px,3.2vmin,30px);line-height:1}
+.riding #joystick,.riding #tip,.riding #radar{visibility:hidden}
+.ability.off{opacity:.25}
+@media(orientation:landscape) and (min-height:591px){#qte{left:30%;top:48%}}
+#fight.prime{box-shadow:0 0 0 4px #fff7dc,0 0 26px #ffc322}
 @media(orientation:portrait){
  body{--control:clamp(57px,17.2vw,86px)}
  #dispatch{top:calc(var(--safeTop) + clamp(96px,17vmin,149px))}
@@ -69,6 +84,7 @@ body{--margin:max(14px,2.9vmin);--control:clamp(63px,10vmin,88px);--safeTop:max(
  #dispatch{padding:6px 10px;min-height:38px}
  #message{top:22%}
  #timer{top:calc(var(--safeTop) + 42px)}
+ #qte{left:27%;top:56%}
  #instructions,#map3,#outcome,.options{grid-column:1/-1}
  #map3{display:grid;grid-template-columns:1fr 1.5fr;align-items:center}
  #atlas{grid-row:1/4;width:min(46vh,205px)}

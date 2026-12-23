@@ -384,14 +384,14 @@ function avatar(p,hero,t){
  const twistSide=p.combo===1?-1:1,evPhase=ev?sin(PI*p.evade/.26):0,fall=clip((p.fall||0)*2.6,0,1);
  const sizeNow=size*(p.fall?clip((1.02-p.fall)*4.8,0,1):1);
  const speed=min(1,p.walk/7),landing=p.land>0?sin(PI*p.land/.27):0;
- const bend=flip?TAU*(1-p.flip/.55):fall?-fall*1.565:ev?evPhase*1.16:p.dive?.84:climb?.14:p.rope?-.29+.2*sin(p.rope.t*4):p.flash>0?-.22:att?strike*.28:speed*.23+.03;
+ const bend=flip?TAU*(1-p.flip/.55):fall?-fall*1.565:ev?evPhase*1.16:p.dive?.84:climb?.14:p.rope?p.rope.fixed?-.3:-.85*p.rope.a+.06:p.flash>0?-.22:att?strike*.28:speed*.23+.03;
  const yaw=ev?p.roll:p.yaw+(p.combo===2&&att?strike*.54:0);
  const start=used;
  base={x:p.x,y:p.y-.74*fall,z:p.z,size:sizeNow,s:sin(yaw),c:cos(yaw),bend,bs:sin(bend),bc:cos(bend)};
  const ground=level(p);
  const duck=-.44*evPhase-.24*landing-(p.wind>0?.12:0);
  const bob=duck+.067*(abs(step)-.45)*speed+.017*sin(t*4);
- const swingBeat=p.rope?sin(p.rope.t*4.1):0;
+ const swingBeat=p.rope?clip(p.rope.a*1.5,-1,1):0;
  for(let side of [-1,1]){
   let swing=step*side,kick=side===1&&(p.dive||att&&p.combo===2);
   let hip=[side*.155,.94+bob,0],knee=[side*.23,.55+bob+.14*max(0,swing),.17+.28*swing];
@@ -698,8 +698,10 @@ function renderer(canvas){
   const width=canvas.width,height=canvas.height,ratio=width/height;
   const p=g.p,yaw=g.yaw,pitch=g.pitch+(p.dive?.32:0)+.26*g.closeCamera+.08*g.sway*sin(g.time*83),cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch);
   const fy=min(1.72,1.99*sqrt(ratio))*(1-.105*clip(p.speed/26,0,1.5)+.065*clip(g.slow*4,0,1)),fx=fy/ratio;
-  const reach=(ratio<.8?5.55:6.27)+1.25*g.closeCamera;
-  const right=[cy,0,-sy],up=[sy*sp,cp,cy*sp],fwd=[sy*cp,-sp,cy*cp];
+  // Pull back a little at speed, and roll into turns.
+  const reach=(ratio<.8?5.55:6.27)+1.25*g.closeCamera+(g.qte?1.5:.9*clip((p.speed-16)/16,0,1)*(p.ground?0:1));
+  const cr=cos(g.lean),sr=sin(g.lean),flatRight=[cy,0,-sy],flatUp=[sy*sp,cp,cy*sp],fwd=[sy*cp,-sp,cy*cp];
+  const right=flatRight.map((v,i)=>v*cr-flatUp[i]*sr),up=flatUp.map((v,i)=>v*cr+flatRight[i]*sr);
   const eye=[p.x-reach*fwd[0]+.85*cy*g.closeCamera,max(.53,p.y+1.72-reach*fwd[1]),p.z-reach*fwd[2]-.85*sy*g.closeCamera];
   gl.viewport(0,0,width,height);gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.DEPTH_TEST);gl.disableVertexAttribArray(1);gl.disableVertexAttribArray(2);
@@ -727,7 +729,7 @@ function renderer(canvas){
   return (q,h=0)=>{
    const x=q.x-eye[0],y=q.y+h-eye[1],z=q.z-eye[2];
    const depth=x*fwd[0]+y*fwd[1]+z*fwd[2];
-   return {x:(1+fx*(x*cy-z*sy)/depth)*.5,y:(1-fy*(x*up[0]+y*cp+z*up[2])/depth)*.5,depth};
+   return {x:(1+fx*(x*right[0]+y*right[1]+z*right[2])/depth)*.5,y:(1-fy*(x*up[0]+y*up[1]+z*up[2])/depth)*.5,depth};
   };
  };
 }

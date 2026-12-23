@@ -2,7 +2,7 @@
 let profile=new Profile(),storageOK=true;
 try{profile=new Profile(JSON.parse(localStorage.skyhookBlackout1||'{}'))}catch{storageOK=false}
 function saveStory(){
- try{const {cleared,suit,skills,rep,race}=profile;localStorage.skyhookBlackout1=JSON.stringify({cleared,suit,skills,rep,race});storageOK=true}catch{storageOK=false}
+ try{const {cleared,suit,skills,rep,race:lap}=profile;localStorage.skyhookBlackout1=JSON.stringify({cleared,suit,skills,rep,lap});storageOK=true}catch{storageOK=false}
 }
 let selected=min(finalMission,profile.cleared),viewSuit=profile.suit,award=false;
 const bosses=['Rivet','Sideband','Crown','Echo'];
