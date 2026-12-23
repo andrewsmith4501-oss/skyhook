@@ -140,7 +140,7 @@ function hud(project){
  else for(const k of ['fight','dodge','swing'])el(k).classList.remove('off');
  el('display').style.boxShadow=p.flash>0?'inset 0 0 90px #ff2328':'none';
  let tip='';
- if(game.isRush)tip=!game.started?'Hold Swing to start the clock':game.gate<3?'Let go when the line turns gold for a boost':game.p.ground&&game.split>4?'Tap the alert to face the next ring':'';
+ if(game.isRush)tip=!game.started?'Hold Swing to start the clock':game.gate<3?'Let go when the line turns gold for a boost':game.gate<7&&device==='touch'?'Slide your thumb on Swing to turn the camera':game.p.ground&&game.split>4?'Tap the alert to face the next ring':'';
  else if(game.objective)tip=game.roof&&target.y-p.y>4&&d<14?'Push into the wall to climb':'Reach the blue ring • Tap the alert to aim';
  else if(q)tip='';
  else if(foe?.vehicle&&d<60)tip=dive?'Tap Grab to jump on!':'Swing to catch up with the car';
@@ -259,7 +259,13 @@ pointer(world,e=>{lookId=e.pointerId;px=e.clientX;pz=e.clientY},e=>{
 },e=>{if(lookId===e.pointerId)lookId=null});
 for(const k of ['fight','dodge','swing']){
  const button=el(k);
- pointer(button,()=>{button.classList.add('held');game.action(k,true)},()=>{},()=>{button.classList.remove('held');game.action(k,false)});
+ // Slide the same thumb to look around while a button is held. Small wobbles are ignored.
+ let sx,sy,sliding;
+ pointer(button,e=>{sx=e.clientX;sy=e.clientY;sliding=false;button.classList.add('held');game.action(k,true)},e=>{
+  if(!sliding&&hypot(e.clientX-sx,e.clientY-sy)<9)return;
+  if(sliding){const s=4.2/max(440,min(innerWidth,innerHeight));game.look((e.clientX-sx)*s,(e.clientY-sy)*s*.6)}
+  sliding=true;sx=e.clientX;sy=e.clientY;
+ },()=>{button.classList.remove('held');game.action(k,false)});
 }
 // The big prompt can be tapped as well as the button it names.
 pointer(el('qte'),()=>{if(game.qte?.phase==='ask')game.action(game.qte.key,true)},()=>{},()=>{for(const k of ['fight','dodge','swing'])game.input[k]=false});

@@ -220,7 +220,7 @@ class Metro{
  }
  look(dx,dy){
   if(this.qte)return;
-  this.yaw+=dx;this.pitch=clip(this.pitch+dy,-.68,1.08);this.looked=1.1;
+  this.yaw+=dx;this.pitch=clip(this.pitch+dy,-.68,1.08);this.looked=this.isRush?.6:1.1;
  }
  nearest(){
   let p=this.p,best=null,v=1e5;
@@ -494,8 +494,12 @@ class Metro{
   }
   // The camera swings in behind you unless you are looking around yourself.
   this.lean=lerp(this.lean,bankTo,min(1,dt*5));this.looked-=dt;
-  if(!p.ground&&!p.wall&&!p.dive&&p.speed>12&&this.looked<=0&&i.z>-.2){
-   this.yaw=turn(this.yaw,p.yaw,min(1,dt*1.5));this.pitch=lerp(this.pitch,clip(.2-p.vy*.012,.05,.42),min(1,dt*1.6));
+  const free=!p.ground&&!p.wall&&p.speed>12;
+  if((free||this.isRush&&this.started)&&!p.dive&&this.looked<=0&&i.z>-.2){
+   // Steering turns the camera with you. In a race it otherwise eases toward the next ring.
+   const steering=abs(i.x)>.3,off=sin(bear(p,this.site)-this.yaw);
+   const ring=this.isRush&&dist(p,this.site)>9&&!(steering&&i.x*off<0&&abs(off)>.3);
+   this.yaw=turn(this.yaw,ring?bear(p,this.site):p.yaw,min(1,dt*(ring?2.7:!free?0:steering?2.5:1.5)));if(free)this.pitch=lerp(this.pitch,clip(.2-p.vy*.012,.05,.42),min(1,dt*1.6));
   }
   p.walk=p.wall?6:p.ground?p.speed:0;p.stride+=p.walk*dt*1.85;
   for(const e of this.enemies)this.enemy(e,dt);
