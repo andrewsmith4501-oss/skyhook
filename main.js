@@ -444,6 +444,7 @@ function tick(time){
   if(dt>.05)late++;else late=max(0,late-1);
   // Slow frames for a few seconds: draw fewer pixels, then drop the print effects.
   pace=lerp(pace,dt,.012);
+  if(game.time<4){late=0;pace=.016} // loading hitches don't count
   if((late>14||pace>.036)&&quality>.61){quality*=.77;size();late=0;pace=.016}
   advance(dt);radioTick(dt);
   if(game.pages)for(const q of game.pages)if(dist(q,game.p)<2.8&&abs(q.y-game.p.y)<3.4){
