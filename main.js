@@ -1,7 +1,7 @@
 'use strict';
 const el=id=>document.getElementById(id),world=el('world');
-let game,render,mode='roam',modal='home',last=0,lookId,stickId,px,pz,wins=0,endMessage=0,keyboard={},tipTime=0,looping=false;
-try{muted=localStorage.skyhookMuted==='1';wins=Number(localStorage.skyhook3D)||0}catch{}
+let game,render,mode='roam',modal='home',last=0,lookId,stickId,px,pz,endMessage=0,keyboard={},tipTime=0,looping=false;
+try{muted=localStorage.skyhookMuted==='1'}catch{}
 // Prompts name the key you are using: touch, keyboard or controller.
 let device='touch';
 // Radio: short lines in the voice of whoever is on the channel. One at a time, in order.
@@ -51,7 +51,7 @@ function fx(name,data){
   case 'perfect':tell('Perfect dodge',.65);note(335,1120,.31);buzz(20);break;
   case 'counter':tell('Counter!',.62);note(730,85,.24);break;
   case 'burst':tell('Shockwave!',.72);note(215,37,.4,.3);hiss(.4,900,120,.4);buzz(40);break;
-  case 'cache':try{localStorage.skyhookCaches=JSON.stringify([...game.found])}catch{}tell('Roof gem • +1 max health');note(560,1300,.34);break;
+  case 'cache':gems=[...game.found];saveStory();tell('Roof gem • +1 max health');note(560,1300,.34);break;
   case 'spawn':tell({getaway:'Getaway car on the move',drones:'Drone swarm overhead',bombs:'Three charges, one clock'}[game.kind]||'New crime reported',2.2);note(720,455);break;
   case 'escaped':tell(game.kind==='bombs'?'Too late. No one was hurt':'They got away',2);note(300,90,.5);break;
   case 'relay':note(450,1190,.3);tell(game.isStory?game.objective?({6:'She was just here',9:'Charge cut'}[game.index]||'Signal linked'):game.index===6?'It’s a trap!':'Stop the couriers':'Charge cut',1);call('mid');break;
@@ -79,7 +79,7 @@ function fx(name,data){
    note(330,1080,.55);
    call('clear');if(game.isStory){award=profile.finish(game.index);saveStory();tell(game.index===5?'Power restored':game.index===finalMission?'The city holds':'Mission clear',1);break}
    if(game.kind==='getaway')job('getaway');if(game.kind==='bombs')job('bombs');
-   wins=game.wins;try{localStorage.skyhook3D=wins}catch{}
+   wins=game.wins;saveStory();
    earn(game.reward,{getaway:game.perfects>=(game.site.stages?.length||9)?'Flawless getaway':'Getaway stopped',drones:'Skies clear',bombs:'All charges cut'}[game.kind]||'Civilian safe');break;
   case 'hit':note(179,41,.16,.2);hiss(.09,1500,500,.35);buzz(8);break;
   case 'ko':note(179,41,.2,.25);hiss(.16,1200,240,.5);buzz(18);break;
@@ -277,6 +277,32 @@ el('volume3').onclick=()=>{setMuted(!muted);text('volume3',muted?'Sound off':'So
 [...el('stations').children].forEach((b,i)=>b.onclick=()=>resume(point((i-1)*90,0,0)));
 function soundIcon(){el('sound').classList.toggle('muted',muted);el('sound').setAttribute('aria-label',muted?'Turn sound on':'Mute sound')}
 el('sound').onclick=()=>{setMuted(!muted);soundIcon();note(440,680)};
+// The save screen: load, start over in an empty slot, or delete after a second look.
+let doomed=0;
+const ago=t=>{const d=(Date.now()-t)/864e5;return !t?'':d<1&&new Date(t).getDate()===new Date().getDate()?'Today':d<2?'Yesterday':floor(d)+' days ago'};
+function saves(){
+ modal='saves';el('home').hidden=true;el('saves').hidden=false;
+ const list=Array.from({length:slotCount},(_,i)=>readSlot(i+1)),full=list.every(Boolean);
+ el('slots').innerHTML=list.map((s,i)=>{
+  const n=i+1;
+  if(!s)return `<div class="slot empty"><h3>Slot ${n}</h3><p>${n===slot&&!list.some(Boolean)?'Nothing saved yet':'Empty'}</p><footer><button class="minor go" data-new="${n}">New game</button></footer></div>`;
+  if(doomed===n)return `<div class="slot doomed"><h3>Delete save ${n}?</h3><p>${s.broken?'This save can’t be read.':'You will lose '+(s.profile.cleared?s.profile.cleared+' cleared mission'+(s.profile.cleared>1?'s':'')+' and ':'')+s.profile.rep+' rep.'} This can’t be undone.</p><footer><button class="minor" data-keep="1">Keep it</button><button class="minor bad" data-erase="${n}">Delete</button></footer></div>`;
+  if(s.broken)return `<div class="slot"><h3>Slot ${n}</h3><p>This save can’t be read.</p><footer><button class="minor" data-ask="${n}">Delete</button></footer></div>`;
+  const p=s.profile,k=suits[p.suit],now=n===slot;
+  return `<div class="slot ${now?'now':''}"><i style="background:linear-gradient(120deg,${colorHex(k.coat)} 62%,${colorHex(k.scarf)} 63%)"></i><h3>Save ${n}${now?' <small>Playing</small>':''}</h3>
+   <p>${p.cleared>finalMission?'Story complete':'Mission '+(p.cleared+1)+' of '+episodes.length}<br>${ranks[p.rank][0]} • ${p.rep} rep • ${p.pages.length} page${p.pages.length===1?'':'s'}${p.race?' • Race '+clockText(p.race):''}<br><em>${ago(s.at)}</em></p>
+   <footer><button class="minor" data-ask="${n}">Delete</button><button class="minor go" data-load="${n}">${now?'Continue':'Load'}</button></footer></div>`;
+ }).join('');
+ text('savesNote',!storageOK?'This browser is blocking saves, so progress lasts until you close the page.':full?'All three slots are full. Delete one to start a new game.':'Starting a new game never touches your other saves.');
+ const on=(key,fn)=>{for(const b of el('slots').querySelectorAll('[data-'+key+']'))b.onclick=()=>fn(+b.dataset[key])};
+ const enter=n=>{doomed=0;useSlot(n);game=null;selected=min(profile.cleared,finalMission);viewSuit=profile.suit;el('saves').hidden=true;hub()};
+ on('load',n=>{audio();enter(n)});
+ on('new',n=>{audio();enter(n);saveStory()});
+ on('ask',n=>{doomed=n;saves()});on('keep',()=>{doomed=0;saves()});
+ on('erase',n=>{doomed=0;eraseSlot(n);game=null;selected=min(profile.cleared,finalMission);viewSuit=profile.suit;note(300,90,.3);saves()});
+}
+el('savesBtn').onclick=()=>{audio();doomed=0;saves()};
+el('savesBack').onclick=()=>{doomed=0;el('saves').hidden=true;goHome()};
 el('storyBtn').onclick=()=>{audio();selected=min(profile.cleared,finalMission);hub()};
 el('roamBtn').onclick=()=>{audio();begin('roam')};
 el('rushBtn').onclick=()=>{audio();begin('rush')};
@@ -319,6 +345,7 @@ pointer(el('qte'),()=>{if(game.qte?.phase==='ask')game.action(game.qte.key,true)
 const actions={KeyJ:'fight',KeyL:'special',KeyK:'dodge',ShiftLeft:'dodge',Space:'swing'};
 window.onkeydown=e=>{
  if(modal==='comic'){if(!e.repeat&&(e.code==='Space'||e.code==='Enter'))turnPage();return}
+ if(modal==='saves'){if(e.code==='Escape')el('savesBack').click();return}
  if(e.repeat||!game||modal==='home'||modal==='hub')return;
  if(e.code==='Escape'||e.code==='KeyP'||e.code==='KeyM'){
   if(modal==='pause'||modal==='map')resume();else if(!modal)panel(e.code==='KeyM'?'map':'pause');return;
@@ -412,7 +439,7 @@ function start3D(){
   profile.apply(game);game.closeCamera=0;lines=[];lineEnd=0;el('radio').hidden=true;
   if(mode==='roam'){game.pages=pages.filter(q=>!profile.pages.includes(q.id));if(profile.cleared>=8&&!profile.solo)game.join(suits[4])}
   if(mode==='story')call('start');
-  try{game.found=new Set(JSON.parse(localStorage.skyhookCaches||'[]').filter(i=>caches[i]))}catch{}
+  game.found=new Set(gems);
   game.p.hp=game.p.maxHP=8+game.found.size;tipTime=6;endMessage=-1;hp=-1;
   el('dispatch').setAttribute('aria-label',mode==='story'?'Face mission target':mode==='rush'?'Face the next ring':'Locate active crime');
   resume();

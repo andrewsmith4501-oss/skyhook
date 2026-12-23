@@ -1,5 +1,5 @@
-#hq,#hq *{touch-action:pan-y}
-#hq{position:absolute;inset:0;overflow:auto;background:radial-gradient(#a398e017 1px,transparent 1.3px) 0 0/6px 6px,linear-gradient(116deg,#362555 0 30%,#271d40 30% 72%,#181429 72%);padding:var(--safeTop) var(--safeRight) max(14px,env(safe-area-inset-bottom)) var(--safeLeft)}
+#hq,#hq *,#saves,#saves *{touch-action:pan-y}
+#hq,#saves{position:absolute;inset:0;overflow:auto;background:radial-gradient(#a398e017 1px,transparent 1.3px) 0 0/6px 6px,linear-gradient(116deg,#362555 0 30%,#271d40 30% 72%,#181429 72%);padding:var(--safeTop) var(--safeRight) max(14px,env(safe-area-inset-bottom)) var(--safeLeft)}
 /* The tab bar keeps one height on every page, so a tap always lands on the tab you aimed for. */
 #hqWrap{width:min(100%,1050px);margin:0 auto;padding-top:clamp(0px,calc(50vh - 370px),16vh)}
 #hq nav{display:flex;align-items:center;font-size:clamp(19px,3.2vmin,31px);gap:clamp(5px,1.25vw,20px);margin-bottom:clamp(12px,3vmin,32px)}
@@ -104,3 +104,21 @@
  #tree button+button:before{height:11px;top:-11px}
  #tree em{font-size:15px}
 }
+
+/* Save slots */
+#savesWrap{width:min(100%,1050px);margin:0 auto}
+#savesWrap nav{display:flex;align-items:center;gap:16px;margin-bottom:22px;font-size:24px}
+#savesBack{padding:0 .72em;border-radius:7px;height:46px;transform:skew(-6deg);box-shadow:0 3px #09081a}
+#saves h2{font-weight:400;font-size:clamp(38px,7vmin,64px);transform:skew(-7deg)}
+#slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.slot{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:9px;background:#161325;border:3px solid #100c20;border-radius:14px;padding:17px 16px 15px;box-shadow:-4px 6px #100c20}
+.slot.now{border-color:var(--teal)}.slot.doomed{border-color:#ff4857}.slot.empty{background:#1d1831;border-style:dashed;border-color:#4a4163;box-shadow:none}
+.slot>i{position:absolute;right:0;top:0;width:62px;height:62px;clip-path:polygon(0 0,100% 0,100% 100%)}
+.slot h3{margin:0;font-weight:400;font-size:29px;line-height:1;text-transform:uppercase;transform:skew(-6deg)}
+.slot small{font-size:16px;color:var(--ink);background:var(--teal);border-radius:4px;padding:3px 7px;vertical-align:middle;margin-left:5px}
+.slot p,#savesNote{font:500 15px/1.45 Arial,sans-serif;color:#e9e2fa}.slot em{font-style:normal;color:#a99fc4}
+.slot footer{display:flex;gap:9px;margin-top:auto;padding-top:5px}
+.slot .minor{flex:1;min-height:46px;font-size:18px;padding:0 .6em}
+.slot .go{background:var(--teal);color:var(--ink)}.slot .bad{background:#ff4857;color:#fff}
+#savesNote{color:#a99fc4;margin-top:18px}
+@media(orientation:portrait),(max-width:700px){#slots{grid-template-columns:1fr}.slot{max-width:none}}

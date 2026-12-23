@@ -1,10 +1,5 @@
 'use strict';
-let profile=new Profile(),storageOK=true;
-try{profile=new Profile(JSON.parse(localStorage.skyhookBlackout1||'{}'))}catch{storageOK=false}
-function saveStory(){
- try{const {cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone}=profile;localStorage.skyhookBlackout1=JSON.stringify({cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone});storageOK=true}catch{storageOK=false}
-}
-let selected=min(finalMission,profile.cleared),viewSuit=profile.suit,award=false;
+let selected=min(finalMission,profile.cleared),viewSuit=profile.suit;
 const bosses=['Rivet','Sideband','Crown','Echo','Conductor','Conductor'],faces=[0,1,2,3,4,4],actNames=['Blackout','Blackout','Blackout','Aftermath','Overture','Finale'];
 const mission2=i=>String(i+1).padStart(2,'0');
 const lockIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3h2v12H4V10zm3 0h6V7a3 3 0 0 0-6 0z" fill-rule="evenodd"/></svg>';
