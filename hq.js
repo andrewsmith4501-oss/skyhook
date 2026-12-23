@@ -21,13 +21,6 @@ function outfit(kit){
  <path d="M187 218L145 257H165L155 288 196 242H176Z" stroke-width="4" fill="${colorHex(kit.trim)}"/>
  </g></svg>`;
 }
-const comics={
- before1:[['panel-city','','The city runs on one grid. Eleven million people, one heartbeat.'],['panel-dark','Inez','Harbor just dropped off my board. That is not a fault. Somebody turned it off.'],['panel-hero','','Nobody asked you to go. You were already on the edge of the roof.']],
- before7:[['panel-city','','For three weeks, the lights stayed on. People started waving at the rooftops.'],['panel-echo','','Then someone waved back, and it wasn’t you.']],
- before9:[['panel-roof','Echo','He showed me your videos every night. He said, “This is what the audience loves.”'],['panel-maestro','Echo','He never told me his name. He conducts. We play.'],['panel-duo','Inez','Then let’s go off script.']],
- before12:[['panel-tower','Conductor','Eleven years I tuned this city, and no one ever heard the music.'],['panel-maestro','Conductor','Tonight you will all listen. And then, silence.'],['panel-roof','Echo','I know how this one ends. He wrote it for me. I would like to change it.']],
- ending:[['panel-dawn','','The sun came up the way it always does. This time, a lot of people were outside to see it.'],['panel-duo','Inez','I left the channel open. In case either of you wants breakfast.'],['panel-hero','','Two lines over the city. Still learning each other’s rhythm.']]
-};
 function hub(page='Story'){
  modal='hub';reset();el('home').hidden=true;el('display').hidden=true;el('dialog3').hidden=true;el('comic').hidden=true;heatGoal=.22;
  const h=el('hq');h.hidden=false;
@@ -42,9 +35,10 @@ function hub(page='Story'){
   <h2>${complete&&c.finale||(complete&&selected===5?'Lights on':c.title)}</h2>
   <p>${complete?c.end:c.brief}</p>
   ${complete?'':'<p class="hint">'+c.hint+'</p>'}
-  <div class="reward">★ &nbsp;${reward}</div>
+  <div class="reward">★ &nbsp;${reward}${complete?'':'&nbsp; • &nbsp;'+c.steps.filter(s=>!s.when||s.when[1]===profile.choices[s.when[0]]).length+' steps'}</div>
   ${complete?'':'<div id="steps">'+steps+'</div>'}
-  <button class="primary launch" id="launch">${complete?(final?'Free roam':'Next mission'):selected<profile.cleared?'Replay mission':'Start mission'} &nbsp; ▸</button>
+  ${!complete&&profile.mark?.m===selected?'<button class="minor" id="fresh">Start this mission over</button>':''}
+  <button class="primary launch" id="launch">${!complete&&profile.mark?.m===selected?'Continue • step '+(profile.mark.s+1):complete?(final?'Free roam':'Next mission'):selected<profile.cleared?'Replay mission':'Start mission'} &nbsp; ▸</button>
   </div></div>`;
  }else if(page==='Suits'){
   const k=suits[viewSuit],ready=viewSuit*2<=profile.cleared;
@@ -60,7 +54,7 @@ function hub(page='Story'){
   <div id="jobs">${profile.jobs.map(j=>{const c=contracts[j.id];return `<div><strong>${c[1]}</strong><span>${c[2]}</span><i><u style="width:${min(100,j.n/c[3]*100)}%"></u></i><em>${min(j.n,c[3])} / ${c[3]} &nbsp; +${c[4]} rep</em></div>`}).join('')}</div>
   <h2 class="second">Comic pages</h2><p>${profile.pages.length===pages.length?'You found every page. Read them in order, like a book.':profile.pages.length+' of '+pages.length+' found. They glow on rooftops across the city. Every fourth page is worth a skill point, '+next+' to go.'}</p>
   <div id="pages">${pages.map(q=>profile.pages.includes(q.id)?`<article><strong>${q.title}</strong><p>${q.text}</p></article>`:`<article class="lost"><strong>${lockIcon} Page ${q.id+1}</strong><p>${zones[zone(q)].toLowerCase().replace(/\b./g,m=>m.toUpperCase())}</p></article>`).join('')}</div>
-  <h2 class="second">Cutscenes</h2><div id="reels">${Object.keys(comics).filter(k=>profile.seen.includes(k)||profile.cleared>=(k==='ending'?episodes.length:+k.slice(6))).map(k=>`<button class="minor" data-reel="${k}">${k==='ending'?'Ending':'Act '+({1:1,7:4,9:5,12:6}[k.slice(6)])}</button>`).join('')||'<p>None watched yet.</p>'}</div></div>`;
+  <h2 class="second">Cutscenes</h2><div id="reels">${Object.keys(comics).filter(k=>profile.seen.includes(k)||profile.cleared>=({ending:12,nest:7,vale:10,stairs:12}[k]||+k.slice(6))).map(k=>`<button class="minor" data-reel="${k}">${{ending:'Ending',nest:'Echo’s nest',vale:'Vale',stairs:'The stairs'}[k]||'Mission '+k.slice(6)}</button>`).join('')||'<p>None watched yet.</p>'}</div></div>`;
  }else{
   const r=profile.rank,up=ranks[r+1],from=ranks[r][1],pct=up?(profile.rep-from)/(up[1]-from)*100:100;
   content=`<div id="skillsBody"><div class="skillHead"><h2>Skills</h2><button class="minor" id="refund" ${!profile.skills.length?'disabled':''}>Refund all</button></div>
@@ -87,6 +81,7 @@ function hub(page='Story'){
  for(const b of h.querySelectorAll('[data-reel]'))b.onclick=()=>play(b.dataset.reel,()=>hub('City'));
  if(el('refund'))el('refund').onclick=()=>{profile.skills=[];saveStory();hub('Skills')};
  if(el('equip'))el('equip').onclick=()=>{if(viewSuit*2<=profile.cleared){profile.suit=viewSuit;saveStory();hub('Suits')}};
+ if(el('fresh'))el('fresh').onclick=()=>{profile.mark=null;saveStory();audio();begin('story')};
  if(el('launch'))el('launch').onclick=()=>{
   audio();
   if(complete){if(final)begin('roam');else{selected++;hub()}}

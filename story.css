@@ -26,6 +26,7 @@
 #steps .current{background:#ffcf30;color:var(--ink)}
 #steps svg,#swatches svg{width:.85em;height:.85em}
 #hq .launch{font-size:clamp(25px,4.2vmin,41px);min-height:50px;width:100%}
+#fresh{font-size:18px;min-height:44px;align-self:stretch}
 #hq button:disabled{cursor:default;scale:1;filter:none}
 #hq .launch:disabled,#refund:disabled{filter:grayscale(1);opacity:.7}
 .doll{background:repeating-conic-gradient(from 10deg at 50% 59%,#393257 0deg 9deg,#413a62 9deg 16deg);min-height:390px}

@@ -10,7 +10,8 @@ Play it once online, then add it to your home screen. It works offline after tha
 | `street.js` | Traffic and pedestrians |
 | `district.js` | Shop signs, people, traffic lights |
 | `renderer.js` | WebGL shaders, characters, weather, effects |
-| `story.js` | Missions, bosses, suits, skills, ranks |
+| `missions.js` | Every mission step, line of dialogue, choice and cutscene |
+| `story.js` | Mission engine, bosses, suits, skills, ranks |
 | `saves.js` | Three save slots |
 | `audio.js` | Music and sound effects |
 | `hq.js`, `main.js` | Menus, controls, HUD, game loop |

@@ -1,34 +1,5 @@
 'use strict';
-const episodes=[
- {title:'Last light',district:'West Harbor',target:'Save the engineer',brief:'The harbor goes dark. Two of Rivet’s crew have cornered Inez, the engineer who holds the grid keys.',hint:'Move in and hold Fight to chain punches and kicks.',end:'Inez is safe, but Rivet has the keys. She points to a flash of orange across the docks.',site:[-60,0],waves:[['scout','scout'],['scout','shooter','scout']],crew:['scout']},
- {title:'Iron tide',district:'West Harbor',target:'Beat Rivet',brief:'Rivet is loading the grid keys onto a barge. His welded armor can take a punch. His knees are another story.',hint:'Dodge when the warning turns gold. Hit Fight to counter.',end:'Rivet drops a transmitter. A voice cuts through the static. “Keys copied. Cut the relays.”',approach:[-90,-45],site:[-90,60],crew:['Rivet']},
- {title:'Ghost signal',district:'Midtown',target:'Relay',brief:'Sideband is jamming the emergency channel. Bring three rooftop relays back online so Inez can trace her.',hint:'Follow the blue rings. Swing or push into walls to climb. Tap the alert to aim.',start:[15,-60],route:[[15,-45],[15,-15],[15,15]],end:'Three green lights. Inez traces the broadcast to a nearby rooftop. Sideband is still on the air.'},
- {title:'Dead air',district:'Midtown',target:'Beat Sideband',brief:'Sideband has locked the city out of its own power grid. Take down her guard and break the jammer.',hint:'Dodge her three-shot volleys. Hold Fight to close the gap.',end:'The radio crackles back to life. “It’s Crown. He’s draining the whole grid into his tower.”',approach:[-15,-15],site:[-15,45],crew:['Sideband','scout']},
- {title:'Hot pursuit',district:'East Heights',target:'Trace',brief:'Crown’s couriers are carrying a backup battery through East Heights. Track their signal and intercept the handoff.',hint:'Cross both rings, then clear the intersection. Tap Fight in the air to dive.',start:[60,-84],route:[[60,-60],[60,0]],site:[60,30],fight:'Stop the crew',waves:[['guard','scout','shooter'],['bomber','scout','guard']],crew:['guard'],end:'You plug the battery into a service lift. One ride left. Inez takes the controls and sends you up.'},
- {title:'Power trip',district:'East Heights',target:'Beat Crown',brief:'One tower is still lit. Crown stands between you and the master switch. Get past him and give the city back its lights.',hint:'Dodge his swings and counter. At half health, watch for a five-shot volley.',approach:[45,15],site:[45,75],crew:['Crown'],end:'Inez flips the switch. Lights sweep from the harbor to the hills. Over the radio, a thousand voices cheer. Then she goes quiet. “If you’re up here… who is that on the bridge?”'},
- {title:'Copycat',district:'Midtown',target:'Trail',brief:'A storm rolls in, and someone in your silhouette is swinging between substations. Every roof she touches goes dark. Inez calls her Echo.',hint:'Follow her trail across the roofs. Tap Fight near a drone to zip straight to it.',start:[0,-66],route:[[15,-45],[15,-15],[45,15],[15,45]],site:[30,60],crew:['drone','drone','drone','drone'],end:'The drones were a distraction. A line snaps tight overhead, and a violet scarf vanishes toward the tallest roof on the west side.'},
- {title:'Last line',district:'West Harbor',target:'Beat Echo',brief:'She trained on your footage. Every swing, every dive, every dodge. But she has only ever watched you win. She has never seen you get back up.',hint:'She slips out of long combos. Dodge on gold, then counter: that is when she can’t get away.',approach:[-15,-15],site:[-45,-45],crew:['Echo'],end:'Echo sits on the ledge, visor cracked, rain running off her hood. You hold out a hand. She looks at the city for a while before she takes it.',finale:'Two lines'}
-,
- {title:'Common ground',district:'West Harbor',target:'Hold the pier',brief:'Echo talks. The man who trained her calls himself the Conductor, and Rivet, Sideband and Crown were only ever his rehearsal. His people have come to the harbor to make sure she never says his name again.',hint:'Shields stop everything from the front. Dodge and counter, or dive on them, to break through.',approach:[-45,-15],site:[-60,-30],waves:[['scout','bulwark','scout'],['bomber','shooter','bulwark'],['guard','bomber','bulwark','scout']],crew:['scout'],ally:true,end:'The last one runs. Echo picks up a dropped earpiece and goes still. A calm voice is counting backward, in time.'},
- {title:'Countdown',district:'Midtown',target:'Charge',brief:'Five charges sit on the main lines, set to fire together. If they do, every hospital in the city loses power in the same second. Echo knows where he put them. She helped him choose.',hint:'Beat the clock. Let go on gold to keep your speed between rings.',start:[-60,-84],route:[[-60,-30],[-30,30],[0,-30],[30,60],[90,30]],timer:52,ally:true,end:'Five green lights, four seconds to spare. Inez has gone very quiet. “I know this wiring,” she says. “It’s mine.”'},
- {title:'Runaway',district:'East Heights',target:'Stop the truck',brief:'Tomás Vale built the city’s grid beside Inez for eleven years. Everyone thought he died in the substation fire. Now he is driving its beating heart across East Heights in the back of a truck.',hint:'Swing in close and tap Grab. Then finish off his escort. A full Focus meter pays for a finishing move.',chase:[60,-30],approach:[45,-45],crew:['bulwark','bomber','guard'],ally:true,end:'The truck is empty. There is a music stand in the back, and a note in Vale’s handwriting. “Tallest roof. Bring the girl. Bring Inez, if she still has the nerve.”'},
- {title:'Final movement',district:'East Heights',target:'Beat the Conductor',brief:'Crown’s old tower hums like a struck string. Vale has wired himself into the grid, and he means to play the whole city as one instrument. When the piece ends, so does the power. For good.',hint:'Dodge through his rings as they turn gold. That is the opening he never rehearsed for.',approach:[45,15],site:[45,75],crew:['Conductor'],ally:true,finale:'Encore',end:'The lights hold. Inez climbs the last stairs herself and sits down beside her old friend until the ambulance comes. Down in the street, someone starts to clap. Echo looks at you. “Do they always do that?” You tell her to wait until they learn her name.'}
-];
-// Voices over the radio. start: as a mission opens, mid: at the first ring or wave, phase: when a boss turns, clear: at the end.
-const radio=[
- {start:[['Inez','Whoever you are in the yellow coat, I could use a hand down here.'],['Inez','They want the grid keys. Do not let them near my bag!']],clear:[['Inez','You hit like a freight train. I’m Inez. I fix things.']]},
- {start:[['Rivet','You’re the one bouncing off my rooftops? Come here. I’ll keep you still.']],phase:[['Inez','He’s overheating! Watch that second swing.']],clear:[['Rivet','Heh. You think I’m the one giving orders?']]},
- {start:[['Inez','Three relays, three rooftops. I’ll walk you through it.']],mid:[['Inez','That’s one. The signal is clearing up.'],['Sideband','Cute. I can hear you both, you know.']],clear:[['Inez','Got her! She’s two blocks away and she’s laughing.']]},
- {start:[['Sideband','Welcome to my show. You’re tonight’s special guest.']],phase:[['Sideband','Okay. Okay! Turning up the volume.']],clear:[['Sideband','I just play what I’m sent. Ask Crown who writes it.']]},
- {start:[['Inez','That battery could run a hospital for a week. Get it back.']],mid:[['Inez','They split up. Stay on the next ring.']],clear:[['Inez','I can work with this. Get in the lift.']]},
- {start:[['Crown','A city is a kingdom that forgot it had a king.'],['Inez','Do not let him monologue. Hit him.']],phase:[['Crown','Enough! Every light in this city is mine!']],clear:[['Inez','Throwing the switch. Look up.']]},
- {start:[['Inez','I have you on two cameras. In two different places.'],['Inez','So who is that?']],mid:[['Echo','You drop your left shoulder before you let go.'],['Inez','She’s on our channel!']],clear:[['Inez','She wasn’t running from you. She was measuring you.']]},
- {start:[['Echo','Four hundred hours of footage. I know what you do next.'],['Inez','Then do something new.']],phase:[['Echo','You were supposed to stay down. Why don’t you stay down?']],clear:[['Echo','...He never told me what to do if I lost.']]},
- {start:[['Echo','I count three by the crane. Shields up front. He drills them that way.'],['Inez','Go around, go over, or make them miss.']],mid:[['Echo','More coming. Left side. I’ve got your back.'],['Echo','That is what people say, right?']],clear:[['Inez','That is exactly what people say.']]},
- {start:[['Conductor','Ladies and gentlemen. Please hold your applause until the end.'],['Echo','Harbor first. Move!']],mid:[['Inez','One down. These splices are beautiful work. That worries me.']],clear:[['Inez','All five. I need a minute. I need to look something up.']]},
- {start:[['Inez','Tomás taught me how to solder. I spoke at his funeral.'],['Echo','He talks about you. Every day.']],mid:[['Echo','Escort’s here. Together this time.']],clear:[['Conductor','Splendid tempo, all of you. Do come up.']]},
- {start:[['Conductor','You swing, she follows, Inez worries. Rhythm. It was always rhythm.'],['Inez','Tomás. Please. Come down.']],phase:[['Conductor','Faster now! From the top!'],['Echo','He pauses after every ring. Hit him there!']],clear:[['Inez','It’s over. Every light is still on. Every single one.']]}
-];
+const finalMission=episodes.length-1;
 // Comic pages hidden around the city, in reading order.
 const pages=[
  [[-75,-45],'Inez, first week','My new boss solders with his eyes closed. Says you can hear a bad joint. I laughed. Then he found one from across the room.'],
@@ -51,7 +22,6 @@ const contracts=[
  ['drones','Clear skies','Bring down 8 drones',8,110],['bombs','Cool head','Finish a bomb run',1,120],['finisher','Exclamation point','Use 3 finishing moves',3,120],
  ['crack','Can opener','Break 4 riot shields',4,110],['chain','Never touch down','Reach a chain of 8',1,130],['page','Archivist','Find 2 comic pages',2,100]
 ];
-const finalMission=episodes.length-1;
 const suits=[
  {name:'Daybreak',coat:0xffc523,scarf:0xff3537,trim:0x30ffe5},
  {name:'Foundry',coat:0xff5520,scarf:0xffd13c,trim:0xfff2bc},
@@ -80,6 +50,9 @@ class Profile{
   this.pages=Array.isArray(data?.pages)?[...new Set(data.pages.filter(i=>pages[i]))]:[];
   this.seen=Array.isArray(data?.seen)?data.seen.filter(v=>typeof v==='string'):[];
   this.solo=data?.solo===true;this.jobsDone=Number.isInteger(data?.jobsDone)?max(0,data.jobsDone):0;
+  // Where to pick up an unfinished mission, and the choices made along the way.
+  this.mark=episodes[data?.mark?.m]&&data.mark.m<=this.cleared&&data.mark.s>0&&data.mark.s<episodes[data.mark.m].steps.length?{m:data.mark.m,s:data.mark.s}:null;
+  this.choices=Object.fromEntries(['rivet','sideband','echo'].filter(k=>['a','b'].includes(data?.choices?.[k])).map(k=>[k,data.choices[k]]));
   this.jobs=Array.isArray(data?.jobs)?data.jobs.filter(j=>contracts[j?.id]&&Number.isFinite(j.n)).slice(0,3).map(({id,n})=>({id,n})):[];this.fill();
   if(Number.isInteger(data?.suit)&&data.suit>=0&&data.suit<suits.length&&data.suit*2<=this.cleared)this.suit=data.suit;
   if(Array.isArray(data?.skills))talents.forEach((_,i)=>{if(data.skills.includes(i))this.buy(i)});
@@ -104,48 +77,79 @@ class Profile{
  finish(i){if(i!==this.cleared||!episodes[i])return false;this.cleared++;return true}
  apply(g){g.kit=suits[this.suit];g.p.kit=g.kit;g.skills=new Set(this.skills)}
 }
+// Keep street-level clues clear of the walls they lean against.
+function offWall(x,z){
+ const b=under({x,z},2.3);if(!b)return [x,z];
+ const dx=b.w-abs(x-b.x),dz=b.d-abs(z-b.z);
+ if(min(dx,dz)>3)return [x,z];
+ return dx<dz?[b.x+Math.sign(x-b.x)*(b.w+2.4),z]:[x,b.z+Math.sign(z-b.z)*(b.d+2.4)];
+}
 function missionPoint([x,z]){return point(x,level({x,z}),z)}
 class Blackout extends Metro{
- constructor(index,emit=()=>{}){
-  super();this.emit=emit;this.index=index;this.chapter=episodes[index];this.hideVictim=index!==0;this.wave=0;this.spoke={};
-  this.enemies=[];this.checkpoint=0;this.isStory=true;
-  if(this.chapter.chase){this.getaway([point(this.chapter.chase[0],0,this.chapter.chase[1])]);this.kind='getaway';this.clock=0;this.title=this.chapter.target;
-   this.site.stages=[['dodge','Hang on!'],['fight','Smash the roof!'],['dodge','Shots! Duck!'],['swing','Swing around!'],['fight','Kick the driver!'],['swing','Rope the wheels!']];this.travel(missionPoint(this.chapter.approach))}
-  else if(this.chapter.route){this.beacon();this.clock=this.chapter.timer||0;this.travel(missionPoint(this.chapter.start))}
-  else{this.encounter();this.travel(this.chapter.approach?missionPoint(this.chapter.approach):'crime')}
-  if(this.chapter.timer)this.clock=this.chapter.timer;
-  if(this.chapter.ally)this.join(suits[4]);
+ // from: the step to pick up at. past: choices made earlier in the story.
+ constructor(index,emit=()=>{},from=0,past={}){
+  super();this.emit=()=>{};this.index=index;this.chapter=episodes[index];this.past=past;this.isStory=true;this.spoke={};this.hideVictim=true;
+  this.enemies=[];this.steps=this.chapter.steps.filter(s=>!s.when||past[s.when[0]]===s.when[1]);this.part=min(from,this.steps.length-1);
+  this.bonus=index>7&&past.rivet==='b'?2:0;
+  const here=this.placeOf(this.part),before=this.part?this.placeOf(this.part-1):missionPoint(this.chapter.start);
+  this.beginPart();
+  this.travel(dist(here,before)<2?point(before.x,before.y,before.z-6.5):before);
+  if(this.part&&this.steps.slice(0,this.part).some(s=>s.join))this.join(suits[4]);
+  this.yaw=this.p.yaw=bear(this.p,this.site);this.emit=emit;
  }
- timeout(){this.dead=true;this.late=true;this.emit('down')}
- // Another wave, or the escort after a chase.
- more(){
-  const c=this.chapter;
-  if(c.waves&&this.wave<c.waves.length-1){this.wave++;this.encounter();this.emit('wave');return true}
-  if(c.chase&&!this.wave){
-   const w=this.wreck||this.p;this.wave=1;this.kind='crew';
-   this.escort=[...roads].sort((a,b)=>dist(a,w)-dist(b,w))[0];this.encounter();this.emit('wave');return true;
-  }
-  return false;
+ placeOf(i){
+  const s=this.steps[i],q=s.at||s.to?.[s.to.length-1]||s.spots?.[0]||(i?null:this.chapter.start);
+  return q?missionPoint(q):this.placeOf(i-1);
  }
  night(){return [.46,.72,.79,.86,.93,1,.95,1,.34,.08,.62,1][this.index]}
  power(){return this.index>5?1:this.index===5&&this.done?clip((4.5-this.next)/1.45,0,1):0}
  storm(){return [0,0,0,0,0,0,.85,1,0,0,0,1][this.index]}
- beacon(){
-  this.objective=true;this.site=missionPoint(this.chapter.route[this.checkpoint]);this.roof=this.site.y>0;
-  this.title=this.chapter.target+' '+(this.checkpoint+1)+' / '+this.chapter.route.length;
+ timeout(){this.dead=true;this.late=true;this.emit('down')}
+ beginPart(){
+  const s=this.steps[this.part],keep=s.keep&&this.clock>0;
+  Object.assign(this,{objective:false,enemies:[],boss:null,holding:null,clues:null,tail:null,device:null,bench:null,kind:'crew',hideVictim:true,roof:false});
+  if(!keep)this.clock=s.clock||0;this.timed=this.clock>0;this.title=s.title;
+  if(s.join&&!this.ally){this.join(suits[4]);if(this.past.echo==='b'&&this.index===8)this.focus=100}
+  if(s.kind==='go'){this.route=s.to;this.checkpoint=0;this.beacon()}
+  else if(s.kind==='fight')this.encounter(s.at,s.crew,s.victim);
+  else if(s.kind==='chase'||s.kind==='tail'){
+   this.getaway([missionPoint(s.at)]);this.title=s.title;this.clock=0;this.kind=s.kind==='chase'?'getaway':'crew';
+   if(s.stages)this.site.stages=s.stages;
+   if(s.kind==='tail'){this.tail={t:0,need:s.time,heat:0};this.site.shy=1e9}
+  }else if(s.kind==='search'){this.clues=s.spots.map(([x,z,who,line])=>({...missionPoint(offWall(x,z)),who,line}));this.site=this.clues[0]}
+  else if(s.kind==='hold'){this.site=missionPoint(s.at);this.roof=this.site.y>0;this.holding={t:0,need:s.time,r:6.5,n:0,rest:1.5};this.device=this.site}
+  else if(s.kind==='work'){this.site=missionPoint(s.at);this.roof=this.site.y>0;this.device=this.site}
+  else this.site=this.placeOf(this.part);
+  this.emit('part',s);
  }
- encounter(){
-  const c=this.chapter;this.objective=false;this.title=c.waves?(c.fight||c.target)+' '+(this.wave+1)+' / '+c.waves.length:c.chase?'Clear the escort':c.route?c.crew.includes('drone')?'Clear the swarm':'Stop the crew':c.target;
-  this.site=this.escort?point(this.escort.x,0,this.escort.z):missionPoint(c.site);this.roof=this.site.y>0;this.victim=at(this.site,0,3.9);
-  const crew=c.waves?c.waves[this.wave]:c.crew;
-  this.enemies=crew.map((type,i)=>{
-   if(type==='drone')return drone(this.site.x+sin(i*2.1)*6,this.site.z+cos(i*2.1)*6,8+i*2.1,i);
-   const v=at(this.site,0,[0,1,2,3.2][i]),e=makeFoe(type,v.x+(crew.length===1?0:[-1,1.4,2.7,-2.6][i]),v.y,v.z,i);
+ nextPart(){
+  const s=this.steps[this.part];this.emit('partdone',s);
+  if(this.part>=this.steps.length-1){this.objective=false;this.done=true;this.next=4.5;this.clock=0;this.emit('safe');return}
+  const p=this.p;p.hp=min(p.maxHP,p.hp+3);this.hazards=[];this.part++;this.beginPart();
+ }
+ more(){if(!this.holding)this.nextPart();return true}
+ beacon(){
+  this.objective=true;this.site=missionPoint(this.route[this.checkpoint]);this.roof=this.site.y>0;
+  const s=this.steps[this.part];this.title=s.title+(this.route.length>1?' '+(this.checkpoint+1)+' / '+this.route.length:'');
+  if(s.people){this.victim=at(this.site,0,1.8);this.hideVictim=false}
+ }
+ encounter(place,crew,victim){
+  this.site=missionPoint(place);this.roof=this.site.y>0;this.victim=at(this.site,0,3.9);this.hideVictim=!victim;
+  this.enemies=[];this.boss=null;this.muster(crew);
+ }
+ muster(crew){
+  const from=this.enemies.length;
+  crew.forEach((type,k)=>{
+   const i=from+k;
+   if(type==='drone'){this.enemies.push(drone(this.site.x+sin(i*2.1)*6,this.site.z+cos(i*2.1)*6,8+i*2.1,i));return}
+   const v=at(this.site,0,[0,1,2,3.2][k%4]),e=makeFoe(type,v.x+(crew.length===1?0:[-1,1.4,2.7,-2.6][k%4])+(this.holding?(i%2?5:-5):0),v.y,v.z,i);
    if(e.boss)this.boss=e;
    if(type==='Conductor')Object.assign(e,{beat:2.2,bar:0,cast:0,phase:0});
-   if(type==='Echo'){e.mimic=true;e.kit=suits[4];e.hop=1.6;e.read=0}
-   return e;
+   if(type==='Echo')Object.assign(e,{mimic:true,kit:suits[4],hop:1.6,read:0});
+   if(type==='shade')Object.assign(e,{mimic:true,kit:{coat:0x2d2358,scarf:0x7a5cff,trim:0xff8a1f}});
+   this.enemies.push(e);
   });
+  if(this.steps[this.part].cracked)for(const e of this.enemies)if(e.guard){e.guard=false;e.hp=min(e.hp,5)}
  }
  leap(e,dt){
   const l=e.leap,p=this.p;
@@ -189,7 +193,7 @@ class Blackout extends Metro{
   if(this.started&&e.stun<=0&&e.wind<=0&&e.attack<=0&&dist(p,s)<16&&abs(p.y-s.y)<9&&(e.beat-=dt)<=0){
    const bar=e.bar++%3,box=(x,z)=>[clip(x,s.x-8,s.x+8),clip(z,s.z-8,s.z+8)];
    e.cast=.75;e.delay=max(e.delay,.9);e.beat=[3.1,2.8,3][bar]-.45*phase;this.emit('baton',e);
-   if(bar===0)for(let i=0;i<=phase;i++)this.hazards.push({kind:'ring',owner:e,x:e.x,y:s.y,z:e.z,r:-3-i*8.5,speed:12+phase,max:17,power:1});
+   if(bar===0)for(let i=0;i<=phase;i++)this.hazards.push({kind:'ring',owner:e,x:e.x,y:s.y,z:e.z,r:-3-i*8.5,speed:(12+phase)*(this.past.sideband==='a'?.8:1),max:17,power:1});
    if(bar===1)for(let i=0;i<4+phase*2;i++){
     const a=i*2.4+this.time,[x,z]=box(i?p.x+sin(a)*(2.6+i*.7):p.x,i?p.z+cos(a)*(2.6+i*.7):p.z);
     this.hazards.push({kind:'bolt',owner:e,x,y:s.y,z,t:0,life:1+i*.13,r:2.1,power:1});
@@ -235,15 +239,43 @@ class Blackout extends Metro{
   if(e.enraged&&e.boss==='Crown')e.gunner=!e.gunner;
  }
  step(dt){
-  if(this.dead||this.finished)return;
+  if(this.dead||this.finished||this.paused)return;
   super.step(dt);
-  if(this.objective&&dist(this.p,this.site)<4.5&&abs(this.p.y-this.site.y)<(this.roof?7:24)){
-   this.spark(this.p,20,0x17ffe9);this.checkpoint++;
-   if(this.checkpoint<this.chapter.route.length)this.beacon();
-   else if(this.chapter.crew)this.encounter();
-   else{this.objective=false;this.done=true;this.next=4.5;this.emit('safe');return}
-   this.emit('relay');
+  if(this.dead)return;
+  const p=this.p,q=this.site,s=this.steps[this.part],d=dist(p,q),dy=abs(p.y-q.y);
+  if(this.done){if(this.next<(this.index===5?2.05:3.2)){this.finished=true;this.emit('debrief')}return}
+  if(this.objective){
+   if(d<4.5&&dy<(this.roof?7:24)){
+    this.spark(p,20,0x17ffe9);this.checkpoint++;
+    if(this.checkpoint<this.route.length){this.emit('relay',s);this.beacon()}else this.nextPart();
+   }
+  }else if(this.clues){
+   const c=this.clues.find(c=>dist(p,c)<2.6&&abs(p.y-c.y)<3.4);
+   if(c){this.clues=this.clues.filter(x=>x!==c);this.spark(p,14,0xfff0b0);this.emit('clue',c);if(!this.clues.length){this.nextPart();return}}
+   this.site=[...this.clues].sort((a,b)=>dist(a,p)-dist(b,p))[0];
+  }else if(this.holding){
+   const h=this.holding;h.in=d<h.r&&dy<3.5;
+   if(this.started&&h.in)h.t+=dt;
+   if(this.started&&(h.rest-=dt)<=0&&this.enemies.length<3){this.muster(s.crews[h.n++%s.crews.length]);h.rest=this.enemies.length?8.5:3}
+   if(h.t>=h.need){
+    // The work is done, so whoever is left backs off.
+    for(const e of this.enemies)if(e.drone)this.spark(e,14,0xff7a22);else this.defeated.push({...e,fall:.001,attack:0,wind:0,flash:0});
+    this.enemies=[];this.shots=[];this.nextPart();
+   }
+  }else if(this.tail){
+   const t=this.tail;t.gap=d;
+   if(this.started){
+    if(d>13&&d<52)t.t+=dt;
+    t.heat=clip(t.heat+(d<13?.55:-.35)*dt,0,1);
+    if(t.heat>=1){t.heat=0;t.t=max(0,t.t-t.need*.3);const e=q;e.speed=20;this.emit('spotted')}
+   }
+   if(t.t>=t.need){this.enemies=[];this.nextPart()}
+  }else if(s.kind==='work'){
+   if(!this.qte&&d<3.1&&dy<2.5&&!p.rope&&(!this.bench||this.bench.shy<=0))this.work(q,s.stages,()=>this.nextPart());
+  }else if(s.kind==='choice'||s.kind==='scene'){
+   if(!this.paused){this.paused=true;this.emit(s.kind,s)}
   }
-  if(this.done&&this.next<(this.index===5?2.05:3.6)){this.finished=true;this.emit('debrief')}
  }
+ // Called once a choice is made or a scene has played.
+ go(){this.paused=false;this.nextPart()}
 }

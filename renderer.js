@@ -697,7 +697,7 @@ function details(g){
  }
  // A thin column of light marks the target from across the city.
  if(!g.done&&!g.isRush&&dist(g.site,p)>26){
-  const q=g.site,c={getaway:scarlet,drones:0xff5ad1}[g.kind]||(g.objective?aqua:lemon),y=q.y+7;
+  const q=g.site,c={getaway:scarlet,drones:0xff5ad1}[g.kind]||(g.objective||g.device||g.holding?aqua:lemon),y=q.y+7;
   for(let j=0;j<9;j++){const v=y+j*8-(g.time*5%8);if(v>q.y+3)tube([q.x,v,q.z],[q.x,v+4.6,q.z],.2,.2,c,4)}
  }
  if(g.pages&&!g.isRush&&!g.isStory)for(const q of g.pages)if(dist(q,p)<70){
@@ -706,6 +706,25 @@ function details(g){
   box(0,0,0,.86,1.12,.06,light);for(const s of [-1,1]){box(-.2,.24,s*.035,.34,.46,.02,0xff5a4a);box(.2,.24,s*.035,.34,.46,.02,0x2fbfd8);box(0,-.28,s*.035,.74,.4,.02,0xffc93a)}
   base=null;glow([q.x,y,q.z],1.9,0xfff0b0,.5);
  }
+ if(g.clues)for(const q of g.clues){
+  const y=q.y+1.25+.14*sin(g.time*3+q.x);
+  base={x:q.x,y,z:q.z,c:cos(g.time*1.8),s:sin(g.time*1.8),size:1};
+  for(let j=0;j<12;j++){const a=j*TAU/12,b=(j+1)*TAU/12;tube([cos(a)*.36,sin(a)*.36+.16,0],[cos(b)*.36,sin(b)*.36+.16,0],.06,.06,light,4)}
+  tube([-.26,-.12,0],[-.58,-.5,0],.075,.075,lemon,5);base=null;
+  tube([q.x,q.y+.03,q.z],[q.x,q.y+.1,q.z],.9+.1*sin(g.time*5),.9,lemon,12);glow([q.x,y,q.z],1.9,0xffd23a,.65);
+ }
+ if(g.device){
+  // Breaker boxes, charges and relays share one casing. The holding ring fills as the work goes on.
+  const q=g.device,h=g.holding,r=h?h.r:2.8,n=48,k=h?h.t/h.need:0;
+  box(q.x,q.y+.55,q.z,.95,1.1,.55,0x343052);box(q.x,q.y+1.14,q.z,1.05,.1,.65,lemon);
+  for(let i=0;i<3;i++)box(q.x-.27+i*.27,q.y+.74,q.z-.29,.13,.13,.05,sin(g.time*(5+i*2)+i)>0?aqua:scarlet,6);
+  for(let j=0;j<n;j++){
+   const a=at(q,j*TAU/n,r,.16),b=at(q,(j+1)*TAU/n,r,.16),on=j/n<k,w=on?.17:.09;
+   tube([a.x,a.y,a.z],[b.x,b.y,b.z],w,w,on?lemon:h&&!h.in?scarlet:aqua,4);
+  }
+  glow([q.x,q.y+1,q.z],h?3.4:2.5,h&&!h.in?0xff4a3a:0x2effdf,.35+.1*sin(g.time*5));
+ }
+ if(g.tail){const e=g.site,c=g.tail.heat>.25?scarlet:g.tail.gap>52?0x8a7bd8:lemon;for(const s of [-1,1])tube([e.x,e.y+3.2+.2*sin(g.time*5),e.z],[e.x+s*.8,e.y+4.1+.2*sin(g.time*5),e.z],.13,.1,c,4);glow([e.x,e.y+3.6,e.z],1.7,c,.6)}
  combatFX(g);weather(g);
  if(p.rope){
   const e=p.rope.anchor,v=at(p,p.yaw+1.14,.61,2.1),ripe=sweet(p.rope),c=ripe?lemon:p.kit?.trim||aqua;

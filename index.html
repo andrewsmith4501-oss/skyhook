@@ -54,7 +54,7 @@
   <button id="radar" aria-label="City map"><canvas width="190" height="190" id="scope"></canvas></button>
   <button id="pause3" class="circle" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg></button>
  </div>
- <div id="bossHP" hidden><i></i></div><div id="timer" hidden></div><div id="chain" hidden></div><div id="signals"></div><div id="message" hidden></div>
+ <div id="bossHP" hidden><i></i></div><div id="timer" hidden></div><div id="meter" hidden><i></i></div><div id="goal" hidden><small id="goalStep"></small><b id="goalName"></b></div><div id="chain" hidden></div><div id="signals"></div><div id="message" hidden></div>
  <button id="qte" hidden aria-live="assertive"><span id="qteDial"><i id="qteRing"></i><span id="qteIcon"></span></span><b id="qteKey"></b><span id="qteSay"></span></button>
  <div id="tip"></div>
  <div id="radio" hidden aria-live="polite"><i id="radioMark"></i><p><b id="radioWho"></b><span id="radioText"></span></p></div>
@@ -88,8 +88,9 @@
 </div>
 </section>
 <section id="hq" hidden></section>
+<section id="choice" hidden role="dialog" aria-modal="true" aria-labelledby="choiceWho"><div><b id="choiceWho"></b><p id="choiceAsk"></p><button id="pickA"></button><button id="pickB"></button><small>The story remembers this.</small></div></section>
 <section id="saves" hidden aria-label="Save slots"><div id="savesWrap"><nav><button aria-label="Main menu" id="savesBack"><svg viewBox="0 0 24 24"><path d="M11 3L2 12l9 9 3-3-4-4h12v-4H10l4-4z"/></svg></button><h2>Saves</h2></nav><div id="slots"></div><p id="savesNote"></p></div></section>
 <section id="comic" hidden aria-label="Comic cutscene"><div id="panel"></div><p id="caption"></p><footer><span id="comicCount"></span><b>Tap to continue</b><button class="minor" id="comicSkip">Skip</button></footer></section>
-<script src="metro.js"></script><script src="street.js"></script><script src="district.js"></script><script src="renderer.js"></script><script src="audio.js"></script><script src="story.js"></script><script src="saves.js"></script><script src="hq.js"></script><script src="main.js"></script>
+<script src="metro.js"></script><script src="street.js"></script><script src="district.js"></script><script src="renderer.js"></script><script src="audio.js"></script><script src="missions.js"></script><script src="story.js"></script><script src="saves.js"></script><script src="hq.js"></script><script src="main.js"></script>
 </body>
 </html>

@@ -62,7 +62,7 @@ function drone(x,z,y,id,hp=3){
  return Object.assign(e,{drone:true,gunner:true,ground:false,id,t:id*2.1,alt:y,hand:1,delay:1.1+id*.75});
 }
 // Every kind of opponent, by name. Bosses have more than 9 health.
-const foeHealth={scout:4,shooter:4,bomber:5,guard:8,bulwark:9,Rivet:25,Sideband:27,Crown:48,Echo:68,Conductor:145};
+const foeHealth={shade:6,scout:4,shooter:4,bomber:5,guard:8,bulwark:9,Rivet:25,Sideband:27,Crown:48,Echo:68,Conductor:145};
 function makeFoe(type,x,y,z,id=0){
  const hp=foeHealth[type],e=fighter(x,y,z,PI,hp);
  return Object.assign(e,{type,id,hand:id%2?1:-1,delay:.8+id*.4,heavy:hp>=8,gunner:['shooter','bomber','Sideband'].includes(type),
@@ -229,6 +229,11 @@ class Metro{
   }else a.yaw=turn(a.yaw,p.yaw,min(1,dt*5));
   a.speed=a.walk*2;a.stride+=a.walk*dt*1.85;a.vy-=26*dt;a.y+=a.vy*dt;collide(a,old,false);
  }
+ // The same prompts at a fixed spot: breakers, charges and locks.
+ work(site,stages,done){
+  if(!this.bench)this.bench={x:site.x,y:site.y,z:site.z,yaw:this.p.yaw,speed:0,stage:0,stages,shy:0};
+  const e=this.bench;e.yaw=this.p.yaw;this.board(e);Object.assign(this.qte,{fixed:true,done,limit:1.5});
+ }
  board(e){
   const p=this.p;
   p.dive=null;p.rope=null;p.attack=0;p.pending=false;p.vy=0;p.speed=0;p.land=.27;p.queued=false;p.wall=false;
@@ -245,12 +250,14 @@ class Metro{
   this.particles=this.particles.filter(f=>f.life>0);
   for(const k of ['attack','evade','flip','flash','land','stun'])p[k]-=w;
   this.street.update(this,w);
-  if(q.phase==='end'){
+  if(q.phase==='end'&&!q.fixed){
    // The line snaps tight and the car whips around it.
    e.speed=lerp(e.speed,0,min(1,dt*2.6));e.yaw+=dt*7.5*(1-q.t/.95);e.x+=sin(q.turn)*e.speed*dt;e.z+=cos(q.turn)*e.speed*dt;
    if(!under(e,1.2)&&(q.spark=(q.spark||0)-dt)<=0){q.spark=.06;this.spark(point(e.x,-.9,e.z),5,0xffc12a)}
-  }else{this.drive(e,w);q.turn=e.yaw}
-  p.x=e.x;p.z=e.z;p.y=1.7;p.ground=true;p.wall=false;p.immune=1;p.walk=0;p.speed=9;
+  }else if(!q.fixed){this.drive(e,w);q.turn=e.yaw}
+  if(q.fixed){p.x=e.x-sin(e.yaw)*1.25;p.z=e.z-cos(e.yaw)*1.25;p.y=e.y}else{p.x=e.x;p.z=e.z;p.y=1.7}
+  p.ground=true;p.wall=false;p.immune=1;p.walk=0;p.speed=q.fixed?2:9;
+  if(q.fixed&&q.phase==='end'&&q.t>.45){this.qte=null;this.bench=null;p.rope=null;p.immune=.4;this.lean=0;this.yaw=e.yaw;q.done();return}
   if(q.phase!=='end')p.yaw=turn(p.yaw,e.yaw,min(1,dt*9));
   const view=[2.5,-2.3,.75,-.8,2.9][(e.stage+(q.phase==='hit'?1:0))%5];
   this.yaw=turn(this.yaw,e.yaw+view,min(1,dt*3.2));this.pitch=lerp(this.pitch,.3,min(1,dt*4));this.lean=lerp(this.lean,.09*sin(this.time*2.2),min(1,dt*4));
@@ -271,7 +278,8 @@ class Metro{
   e.stage++;q.phase='hit';q.t=0;this.sway=.12;this.streak++;this.streakTime=3;this.peak=max(this.peak,this.streak);
   if(k==='fight'){p.combo=e.stage%2?2:0;p.span=p.attack=.42;e.flash=.15;this.spark(p,16,0xffc12a);this.rings.push({...point(p.x,p.y,p.z),age:0,size:3})}
   if(k==='dodge'){p.roll=e.yaw+PI/2;p.evade=.26;for(const s of [-.3,0,.3]){const o=at(p,e.yaw+s,1.5);this.particles.push({...o,y:p.y+2.1,vx:-sin(e.yaw)*20,vz:-cos(e.yaw)*20,vy:1,life:.3,color:0xfff498})}}
-  if(k==='swing'){
+  if(q.fixed){if(e.stage>=e.stages.length)q.phase='end'}
+  else if(k==='swing'){
    p.flip=.55;
    if(e.stage>=e.stages.length){q.phase='end';p.flip=0;p.rope={anchor:at(e,e.yaw+.9,11,4.4),t:0,a:0,max:1,fixed:true}}
   }
@@ -279,6 +287,7 @@ class Metro{
  }
  throwOff(){
   const q=this.qte,p=this.p,e=q.car;
+  if(q.fixed){this.qte=null;this.lean=0;e.shy=1.1;p.immune=0;this.damage(1);p.stun=.3;this.yaw=e.yaw;this.emit('slip',e);return}
   this.qte=null;this.lean=0;e.shy=1.3;p.rope=null;p.immune=0;p.y=2.4;p.ground=false;
   this.damage(1);p.stun=0;p.vy=12;p.speed=6;p.yaw=e.yaw+PI;p.launch=.5;p.immune=1.4;this.yaw=e.yaw;this.emit('thrown',e);
  }
@@ -297,7 +306,7 @@ class Metro{
  drive(e,dt){
   const p=this.p,d=dist(e,p);
   e.flash-=dt;e.stun-=dt;e.shy=max(0,e.shy-dt);
-  e.speed=lerp(e.speed,this.qte?17:e.stun>0?4:this.started&&d<46?14.2:8.2,min(1,dt*2.3));
+  e.speed=lerp(e.speed,this.qte?17:this.tail?10.5:e.stun>0?4:this.started&&d<46?14.2:8.2,min(1,dt*2.3));
   if(dist(e,e.goal)<6.5)this.steer(e);
   e.yaw=turn(e.yaw,bear(e,e.goal),min(1,dt*3.5));
   e.x=clip(e.x+sin(e.yaw)*e.speed*dt,-edge,edge);e.z=clip(e.z+cos(e.yaw)*e.speed*dt,-edge,edge);
@@ -305,7 +314,7 @@ class Metro{
    e.smoke=.07;const q=at(e,e.yaw,1.6,1);
    this.particles.push({...q,vx:this.random()-.5,vz:this.random()-.5,vy:7,life:.6,color:0x5b5170});
   }
-  if(p.y<.6&&d<2.2&&e.speed>8&&p.evade<=0&&p.immune<=0){this.damage(1);const q=at(p,bear(e,p),1.6);p.x=q.x;p.z=q.z}
+  if(!this.tail&&p.y<.6&&d<2.2&&e.speed>8&&p.evade<=0&&p.immune<=0){this.damage(1);const q=at(p,bear(e,p),1.6);p.x=q.x;p.z=q.z}
  }
  hover(e,dt){
   const p=this.p,d=hypot(dist(e,p),e.y-p.y);
@@ -329,9 +338,9 @@ class Metro{
   const d=dest==='crime'&&!car?(this.roof?6:9):0;
   const q=car?at(s,s.yaw,-13):point(s.x,s.y,s.z-d);
   this.p=fighter(q.x,q.y,q.z,car?s.yaw:0,8+this.found.size);this.p.kit=this.kit;this.yaw=this.p.yaw;this.pitch=.27;this.started=false;this.dead=false;
-  this.input={x:0,z:0};this.particles=[];this.qte=null;this.finale=null;this.hazards=[];this.lean=0;
+  this.input={x:0,z:0};this.particles=[];this.qte=null;this.finale=null;this.hazards=[];this.lean=0;this.bench=null;
   this.shots=[];this.streak=this.shock=this.streakTime=this.freeze=this.slow=this.flow=this.rest=0;this.rings=[];this.defeated=[];
-  if(this.clock)this.clock=this.kind==='bombs'?36:90;
+  if(this.clock&&!this.isStory)this.clock=this.kind==='bombs'?36:90;
   if(this.ally){const a=at(this.p,this.p.yaw+1.35,2.5);Object.assign(this.ally,{x:a.x,y:this.p.y,z:a.z,yaw:this.p.yaw,leap:null,vy:0})}
   this.enemies.forEach((e,i)=>{e.delay=.8+i*.32;e.wind=0;e.attack=0});
  }
@@ -571,6 +580,7 @@ class Metro{
   for(const k of ['counter','land','attack','chain','evade','immune','cooldown','stun','flash','launch','flip'])p[k]-=dt;
   if(this.done&&(this.next-=dt)<=0)this.spawn();
   if(this.clock>0&&this.started&&!this.done&&(this.clock-=dt)<=0){this.timeout();if(this.dead)return}
+  if(this.bench)this.bench.shy-=dt;
   if(this.kind==='bombs'&&this.objective&&dist(p,this.site)<4.8&&p.y<16)this.charge();
   if(i.fight||p.queued&&p.evade<=0){this.attack();if(p.evade<=0)p.queued=false}
   if(i.swing&&!p.wall&&!p.rope&&p.launch<.24&&!i.fight)this.hook();
