@@ -1,0 +1,91 @@
+#hq,#hq *{touch-action:pan-y}
+#hq{position:absolute;inset:0;overflow:auto;background:radial-gradient(#a398e017 1px,transparent 1.3px) 0 0/6px 6px,linear-gradient(116deg,#362555 0 30%,#271d40 30% 72%,#181429 72%);padding:var(--safeTop) var(--safeRight) max(14px,env(safe-area-inset-bottom)) var(--safeLeft)}
+/* The tab bar keeps one height on every page, so a tap always lands on the tab you aimed for. */
+#hqWrap{width:min(100%,1050px);margin:0 auto;padding-top:clamp(0px,calc(50vh - 370px),16vh)}
+#hq nav{display:flex;align-items:center;font-size:clamp(19px,3.2vmin,31px);gap:clamp(5px,1.25vw,20px);margin-bottom:clamp(12px,3vmin,32px)}
+#hq nav button{padding:0 .72em;border-radius:7px;height:2em;min-height:44px;transform:skew(-6deg);box-shadow:0 3px #09081a}
+#hq nav .lit{color:var(--ink);background:#ffcd30}
+#hq nav span{margin-left:auto;color:#ffdb35;white-space:nowrap;font-size:.87em}
+#hq .feature,#skillsBody{background:#161325;box-shadow:-5px 7px #100c20;overflow:hidden;border:3px solid #100c20;border-radius:15px}
+.feature{display:grid;grid-template-columns:43% 57%}
+.poster,.doll{position:relative;overflow:hidden;background:#151327 url(art/rivals.jpg) var(--face) 35%/400% auto no-repeat}
+.poster:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 56%,#0c061ca3)}
+.stamp{position:absolute;bottom:6%;left:7%;font-size:clamp(48px,9vmin,106px);line-height:.93;z-index:1;transform:skew(-9deg) rotate(-4deg);text-transform:uppercase;text-shadow:3px 3px #120e24,-2px -2px #120e24,3px -2px #120e24,-2px 3px #120e24}
+.stamp small{color:var(--ink);padding:.22em .39em;display:table;background:#ffce34;text-shadow:none;font-size:.26em;letter-spacing:.06em;margin-bottom:.17em;box-shadow:-3px 3px var(--ink)}
+.copy,#skillsBody{padding:clamp(22px,5vmin,53px)}
+.copy{display:flex;align-items:flex-start;justify-content:center;flex-direction:column;gap:clamp(14px,2.6vmin,27px)}
+.kicker,.reward{color:var(--teal);font-size:clamp(17px,2.5vmin,25px);text-transform:uppercase;line-height:1;letter-spacing:.06em}
+.reward{color:#ffdc54;letter-spacing:.03em}
+#hq h2{transform:skew(-7deg);font-weight:400;font-size:clamp(43px,8vmin,86px);line-height:.9}
+#hq p,#tree span{font:500 clamp(15px,2.06vmin,20px)/1.37 Arial,sans-serif;color:#f4efff;text-wrap:pretty}
+#hq p.hint{border-left:3px solid var(--teal);padding-left:.72em;color:#c7bddb;font-size:clamp(14px,1.9vmin,18px)}
+#steps,#swatches{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:clamp(6px,1vmin,11px);width:100%}
+#swatches{grid-template-columns:repeat(5,minmax(0,1fr));margin:1.2em 0}
+#steps button,#swatches button{background:#35304c;color:var(--teal);height:clamp(44px,6vmin,59px);border-radius:6px;font-size:clamp(17px,2.4vmin,23px)}
+#steps button:disabled{color:#8e84a3;background:#28233b}
+#steps .current{background:#ffcf30;color:var(--ink)}
+#steps svg,#swatches svg{width:.85em;height:.85em}
+#hq .launch{font-size:clamp(25px,4.2vmin,41px);min-height:50px;width:100%}
+#hq button:disabled{cursor:default;scale:1;filter:none}
+#hq .launch:disabled,#refund:disabled{filter:grayscale(1);opacity:.7}
+.doll{background:repeating-conic-gradient(from 10deg at 50% 59%,#393257 0deg 9deg,#413a62 9deg 16deg);min-height:390px}
+#hq .outfit{position:absolute;bottom:0;left:0;width:100%;height:auto}
+#swatches button{color:#161326;border:3px solid #151324}
+#swatches button.pick{outline:3px solid var(--cream)}
+.skillHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:1em}
+#rank{margin-bottom:14px}
+#rank>div{display:flex;justify-content:space-between;text-transform:uppercase;font-size:clamp(18px,2.6vmin,26px);color:#ffdc54;margin-bottom:7px}
+#rank b{font-weight:400;color:#c7bddb}
+#rank>i{display:block;height:11px;border-radius:5px;background:#332b4d;overflow:hidden}
+#rank u{display:block;height:100%;background:var(--teal)}
+#tree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.5vw;margin-top:3vmin}
+#tree button{position:relative;background:#2f2946;margin-top:1em;border:2px solid #534868;border-radius:10px;padding:1em;display:flex;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;width:100%;min-height:128px;gap:.5em}
+#tree strong,#tree em{font-weight:400;font-style:normal;font-size:clamp(22px,3vmin,28px)}
+#tree span{font-size:clamp(14px,1.9vmin,17px);text-transform:none}
+#tree em{font-size:18px;color:#c6bad9;margin-top:auto}
+#tree button:enabled{border-color:#ffd229}
+#tree button:enabled em{color:#ffd229}
+#tree button.learned{border-color:var(--teal);background:#154348}
+#tree .learned em{color:var(--teal)}
+#tree button+button:before{content:'';width:3px;height:1.07em;top:-1.1em;left:49%;background:#6c6281;position:absolute}
+#bossHP{position:absolute;width:min(31%,270px);height:12px;border-radius:5px;border:3px solid var(--ink);background:var(--ink);left:50%;transform:translateX(-50%);top:calc(var(--safeTop) + 55px);overflow:hidden}
+#bossHP i{display:block;height:100%;background:#ff4857}
+@media(orientation:portrait),(max-width:605px) and (min-height:550px){
+ .feature{display:flex;flex-direction:column}
+ #hqWrap{max-width:580px;padding-top:0}
+ .poster,.doll{height:clamp(150px,30vh,400px);min-height:0}
+ .poster{background-position:var(--face) 26%}
+ #hq .outfit{height:100%;width:100%}
+ .stamp{bottom:9%;font-size:clamp(43px,12vw,78px)}
+ #hq nav{font-size:clamp(16px,4.6vw,25px)}
+ #hq nav button{padding:0 .57em}
+ .copy,#skillsBody{padding:clamp(15px,4.8vw,30px)}
+ .copy{gap:clamp(10px,1.7vh,19px)}
+ #steps{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #steps button{height:44px}
+ #tree{display:flex;flex-direction:column;gap:18px}
+ #tree>div{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+ #tree button{margin:0;padding:10px;gap:7px;min-height:118px}
+ #tree button:last-child{grid-column:span 2;min-height:0}
+ #tree button+button:before{display:none}
+ #tree .kicker{grid-column:span 2}
+ #bossHP{top:calc(var(--safeTop) + clamp(147px,calc(17vmin + 51px),200px));width:47%}
+}
+@media(orientation:landscape) and (max-height:600px){
+ #hq nav{margin-bottom:9px;font-size:17px}
+ #hq nav button{min-height:35px}
+ #hqWrap{max-width:min(920px,216vh);padding-top:0}
+ .copy,#skillsBody{padding:13px 20px}
+ .copy{gap:9px}
+ #hq h2{font-size:clamp(33px,9vh,52px)}
+ #hq p,#hq p.hint{font-size:14px;line-height:1.22}
+ #hq .launch{min-height:43px;font-size:23px}
+ #steps button{height:34px}
+ .doll{min-height:250px}
+ #hq .outfit{height:100%;width:100%}
+ .skillHead{margin-bottom:6px}
+ #tree button{min-height:105px;margin-top:9px;padding:8px;gap:5px}
+ #tree span{font-size:13px;line-height:1.15}
+ #tree button+button:before{height:11px;top:-11px}
+ #tree em{font-size:15px}
+}

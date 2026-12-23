@@ -1,0 +1,464 @@
+'use strict';
+// Core simulation: city plan, movement, combat and free-roam crimes.
+const PI=Math.PI,TAU=PI*2,{sin,cos,atan2,sqrt,hypot,abs,min,max,floor}=Math;
+const clip=(n,a,b)=>min(b,max(a,n)),lerp=(a,b,t)=>a+(b-a)*t;
+const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z),bear=(a,b)=>atan2(b.x-a.x,b.z-a.z);
+const turn=(a,b,t)=>a+atan2(sin(b-a),cos(b-a))*t;
+const smooth=(a,b,v)=>{const t=clip((v-a)/(b-a),0,1);return t*t*(3-2*t)};
+const point=(x,y,z)=>({x,y,z});
+const at=(p,r,d,h=0)=>point(p.x+sin(r)*d,p.y+h,p.z+cos(r)*d);
+function seeded(n){return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)}
+const blocks=[],roads=[],parks=[],buildings=[];
+const zones=['WEST HARBOR','MIDTOWN','EAST HEIGHTS'];
+const zone=p=>p.x<-30?0:p.x>30?2:1;
+function cityPlan(){
+ const rnd=seeded(232);
+ for(let i=-4;i<4;i++)for(let j=-4;j<4;j++){
+  const x=i*30+15,z=j*30+15;
+  const park=(i===-2&&j===1)||(i===1&&j===-1)||(i===2&&j===2)||(i===-3&&j===-3);
+  const b={x,z,y:0,id:blocks.length,w:8.5+rnd()*1.25,d:8.5+rnd()*1.25,h:park?0:10+floor(rnd()*27),park};
+  if(!park&&abs(x)===15&&z===15)b.h=x<0?13:19;
+  if(!park&&i===1&&j===2)b.h=49;
+  if(!park&&i===-2&&j===-2)b.h=43;
+  if(park)parks.push(b);else buildings.push(b);blocks.push(b);
+ }
+ for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++)roads.push(point(i*30,0,j*30));
+}
+cityPlan();
+const caches=[[-75,15],[15,15],[75,-15]].map(([x,z],id)=>({x,z,y:buildings.find(b=>b.x===x&&b.z===z).h,id}));
+const inside=(p,b,r=0)=>abs(p.x-b.x)<b.w+r&&abs(p.z-b.z)<b.d+r;
+const under=(p,r=0)=>buildings.find(b=>inside(p,b,r));
+const level=p=>under(p)?.h||0;
+const edge=118;
+function collide(p,was,climb){
+ let surface=0;p.wall=false;
+ p.x=clip(p.x,-edge,edge);p.z=clip(p.z,-edge,edge);
+ const b=under(p,.36);
+ if(b){
+  if(was.y>=b.h-.12||p.y>=b.h){
+   surface=b.h;
+  }else{
+   const dx=abs(p.x-b.x)-b.w,dz=abs(p.z-b.z)-b.d;
+   const k=dx>dz?'x':'z',width=k==='x'?b.w:b.d;
+   const sign=Math.sign(was[k]-b[k])||1;
+   p[k]=b[k]+sign*(width+.361);
+   if(climb){
+    p.wall=true;p.vy=9.6;p.ground=false;p.y=max(p.y,was.y);
+    p.yaw=k==='x'?-sign*PI/2:sign>0?PI:0;
+    if(p.y>=b.h-.22){p[k]-=sign*1.4;p.y=b.h+.03;p.vy=2.5;p.wall=false;surface=b.h}
+   }
+  }
+ }
+ p.ground=p.y<=surface+.001&&!p.wall;
+ if(p.ground){p.y=surface;p.vy=0}
+ return b;
+}
+function fighter(x,y,z,yaw,hp){
+ return {x,y,z,yaw,hp,maxHP:hp,vy:0,ground:true,wall:false,stride:0,speed:0,immune:0,attack:0,wind:0,flash:0,stun:0,
+  counter:0,land:0,evade:0,cooldown:0,combo:0,chain:0,launch:0,flip:0,rope:null,walk:0};
+}
+function drone(x,z,y,id,hp=3){
+ const e=fighter(x,y,z,PI,hp);
+ return Object.assign(e,{drone:true,gunner:true,ground:false,id,t:id*2.1,alt:y,hand:1,delay:1.1+id*.75});
+}
+// The gold window for letting go of a line, in seconds after it catches.
+const sweet=r=>!!r&&r.t>.7&&r.t<1.06;
+class Metro{
+ constructor(progress=0,emit=()=>{},random=Math.random){
+  this.skills=new Set();this.found=new Set();this.emit=emit;this.random=random;this.wins=progress;this.time=0;this.p=fighter(0,0,-4,0,8);
+  this.yaw=0;this.pitch=.27;this.particles=[];this.input={x:0,z:0};
+  this.street=new Street();this.defeated=[];this.rings=[];this.shots=[];this.slow=0;this.freeze=0;
+  this.streak=0;this.streakTime=0;this.shock=0;this.sway=0;this.flow=0;this.rest=0;this.bolt=0;this.peak=0;this.clean=true;this.reward=0;this.skips=0;
+  this.next=0;this.done=false;this.dead=false;this.started=false;this.threat=0;this.spawn(true);
+ }
+ // Free roam drifts from sunset into a neon night and back. Every other night it storms.
+ night(){const t=this.time%380;return smooth(60,130,t)-smooth(290,360,t)}
+ power(){return 1}
+ storm(){const n=floor(this.time/380),t=this.time%380;return n%2?0:smooth(140,165,t)-smooth(245,275,t)}
+ spawn(initial=false){
+  const r=this.random;
+  const turnNo=(this.wins+this.skips)%4;
+  this.kind=initial?'crew':turnNo===1?'getaway':turnNo===3?'drones':'crew';
+  this.hideVictim=this.kind!=='crew';this.done=false;this.roof=false;this.clock=0;this.peak=0;this.clean=true;this.enemies=[];
+  const far=list=>{const pool=list.filter(v=>dist(v,this.p)>32&&dist(v,this.p)<93);return pool.length?pool:list};
+  if(this.kind==='getaway'){this.getaway(far(roads));this.emit('spawn',this.site);return}
+  if(this.kind==='drones'){
+   const pool=far(roads),s=pool[floor(r()*pool.length)],n=min(4,3+floor(this.wins/8));
+   this.site=point(s.x,0,s.z);this.title='DRONE SWARM';this.victim=this.site;
+   for(let i=0;i<n;i++)this.enemies.push(drone(s.x+sin(i*2.1)*6,s.z+cos(i*2.1)*6,9+i*2.2,i));
+   this.emit('spawn',this.site);return;
+  }
+  const roof=!initial&&(this.wins%3===2||r()<.18);
+  const pool=far(roof?buildings:roads);
+  const site=initial?point(0,0,8):pool[floor(r()*pool.length)];
+  this.site=point(site.x,site.h||0,site.z);
+  this.title=roof?'ROOFTOP RAID':initial?'STREET ROBBERY':r()<.5?'AMBUSH':'STREET ROBBERY';
+  this.roof=roof;
+  const count=initial?2:2+floor(r()*2)+(this.wins>7?1:0);
+  for(let i=0;i<count;i++){
+   const heavy=!initial&&(i===2||i===count-1&&this.wins>3);
+   const e=fighter(site.x+[-1.36,1.52,-2.35,2.5][i],this.site.y,site.z+[0,1.2,2.8,3.5][i],PI,heavy?8:4);
+   e.heavy=heavy;e.gunner=!initial&&!heavy&&i===0;e.hand=i%2?1:-1;e.delay=.9+i*.44;e.id=i;this.enemies.push(e);
+  }
+  this.victim=point(site.x,this.site.y,site.z+3.9);
+  this.emit('spawn',this.site);
+ }
+ getaway(pool){
+  const s=pool[floor(this.random()*pool.length)],e=fighter(s.x+1.56,0,s.z,0,9);
+  Object.assign(e,{vehicle:true,heavy:true,id:0,hand:1,delay:9,node:point(s.x,0,s.z),from:point(s.x,0,s.z-30)});
+  this.steer(e);e.yaw=bear(e,e.goal);
+  this.enemies=[e];this.site=e;this.victim=e;this.title='GETAWAY CAR';this.clock=90;
+ }
+ steer(e){
+  // Pick the next corner: never reverse, and prefer streets that lead away from the hero.
+  let best=null,score=-1e9;
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const n=point(e.node.x+dx*30,0,e.node.z+dz*30);
+   if(abs(n.x)>90||abs(n.z)>90||dist(n,e.from)<1)continue;
+   const s=dist(n,this.p)*.05+this.random()*2.4;
+   if(s>score){score=s;best=n}
+  }
+  const a=bear(e.node,best);
+  e.from=e.node;e.node=best;e.goal=point(best.x+cos(a)*1.56,0,best.z-sin(a)*1.56);
+ }
+ drive(e,dt){
+  const p=this.p,d=dist(e,p);
+  e.flash-=dt;e.stun-=dt;
+  e.speed=lerp(e.speed,e.stun>0?4:this.started&&d<46?14.2:8.2,min(1,dt*2.3));
+  if(dist(e,e.goal)<6.5)this.steer(e);
+  e.yaw=turn(e.yaw,bear(e,e.goal),min(1,dt*3.5));
+  e.x=clip(e.x+sin(e.yaw)*e.speed*dt,-edge,edge);e.z=clip(e.z+cos(e.yaw)*e.speed*dt,-edge,edge);
+  if(e.hp<=5&&(e.smoke=(e.smoke||0)-dt)<=0){
+   e.smoke=.07;const q=at(e,e.yaw,1.6,1);
+   this.particles.push({...q,vx:this.random()-.5,vz:this.random()-.5,vy:7,life:.6,color:0x5b5170});
+  }
+  if(p.y<.6&&d<2.2&&e.speed>8&&p.evade<=0&&p.immune<=0){this.damage(1);const q=at(p,bear(e,p),1.6);p.x=q.x;p.z=q.z}
+ }
+ hover(e,dt){
+  const p=this.p,d=hypot(dist(e,p),e.y-p.y);
+  e.flash-=dt;e.stun-=dt;e.delay-=dt;e.t+=dt*.55;
+  const c=this.site,k=min(1,dt*1.9);
+  e.x=lerp(e.x,c.x+sin(e.t)*6.5,k);e.z=lerp(e.z,c.z+cos(e.t)*6.5,k);e.y=lerp(e.y,c.y+e.alt+sin(this.time*1.7+e.id)*1.1,k);
+  if(e.knock>0){e.x+=sin(e.push)*e.knock*dt;e.z+=cos(e.push)*e.knock*dt;e.knock*=Math.exp(-7*dt)}
+  e.yaw=turn(e.yaw,bear(e,p),min(1,dt*7));
+  if(e.wind>0){
+   e.wind-=dt;
+   if(e.wind>.24){const h=p.y+1.1-e.y,n=hypot(dist(e,p),h)||1;e.line=point((p.x-e.x)/n,h/n,(p.z-e.z)/n)}
+   if(e.wind<=0){
+    this.shots.push({x:e.x,y:e.y,z:e.z,owner:e,dx:e.line.x,dy:e.line.y,dz:e.line.z,life:1.9});
+    e.delay=2.1+this.random();this.emit('shot',e);
+   }
+  }else if(this.started&&e.stun<=0&&e.delay<=0&&d<34)e.wind=1;
+ }
+ travel(dest){
+  const car=dest==='crime'&&this.site.vehicle;
+  const s=dest==='crime'?this.site:dest;
+  const d=dest==='crime'&&!car?(this.roof?6:9):0;
+  const q=car?at(s,s.yaw,-13):point(s.x,s.y,s.z-d);
+  this.p=fighter(q.x,q.y,q.z,car?s.yaw:0,8+this.found.size);this.p.kit=this.kit;this.yaw=this.p.yaw;this.pitch=.27;this.started=false;this.dead=false;
+  this.input={x:0,z:0};this.particles=[];
+  this.shots=[];this.streak=this.shock=this.streakTime=this.freeze=this.slow=this.flow=this.rest=0;this.rings=[];this.defeated=[];
+  if(this.clock)this.clock=90;
+  this.enemies.forEach((e,i)=>{e.delay=.8+i*.32;e.wind=0;e.attack=0});
+ }
+ look(dx,dy){
+  this.yaw+=dx;this.pitch=clip(this.pitch+dy,-.68,1.08);
+ }
+ nearest(){
+  let p=this.p,best=null,v=1e5;
+  for(const e of this.enemies){
+   const n=dist(p,e)+abs(p.y-e.y)*.5;
+   if(n<v){best=e;v=n}
+  }
+  return best;
+ }
+ canDive(e){
+  if(!e||e.leap)return false;
+  if(e.drone)return hypot(dist(this.p,e),this.p.y-e.y)<27;
+  return !this.p.ground&&this.p.y>e.y+1.15&&dist(this.p,e)<34;
+ }
+ hook(){
+  const p=this.p;if(p.rope||p.stun>0||p.evade>0||p.dive)return;
+  const m=this.input,yaw=hypot(m.x,m.z)>.15?this.yaw+atan2(m.x,m.z):this.yaw;
+  p.yaw=yaw;p.wall=false;p.ground=false;p.tricked=false;
+  // Target a roof corner ahead. The line shortens as the player accelerates.
+  let pick=null,score=Infinity;
+  for(const b of buildings){
+   const dx=b.x-p.x,dz=b.z-p.z,forward=dx*sin(yaw)+dz*cos(yaw),side=dx*cos(yaw)-dz*sin(yaw);
+   if(forward<9||forward>56||abs(side)>27||b.h<p.y+4)continue;
+   let q=abs(forward-25)+abs(abs(side)-12)+max(0,16-b.h)*.74;
+   if(q<score){score=q;pick=point(b.x-Math.sign(dx)*b.w,b.h+.45,b.z-Math.sign(dz)*b.d)}
+  }
+  const anchor=pick||at(p,yaw,24,18);
+  p.rope={anchor,t:0,yaw,high:p.y>7};p.vy=max(p.vy,p.y<43?13:1);p.speed=max(11,p.speed);
+  this.emit('hook',p);
+ }
+ release(){
+  const p=this.p;
+  if(!p.rope)return;
+  const clean=sweet(p.rope),tail=this.skills.has(8);
+  p.rope=null;p.launch=.56;p.vy=max(p.vy*.6,4);
+  if(clean){
+   p.vy+=tail?6:3.4;p.speed+=tail?6:3.5;this.addFlow();
+   this.rings.push({...point(p.x,p.y+.7,p.z),age:0,size:2.6});this.spark(p,6,0xffde22);this.emit('flow',p);
+  }
+ }
+ addFlow(){this.flow=min(12,this.flow+1);this.rest=0}
+ action(k,on){
+  if(this.dead)return;
+  this.input[k]=on;if(!on){if(k==='swing')this.release();return}
+  this.started=true;
+  const p=this.p;
+  if(k==='swing')this.hook();
+  if(k==='fight'){if(p.counter>0&&p.evade>0)p.queued=true;else this.attack()}
+  if(k==='dodge'&&p.cooldown<=0){
+   const aloft=!p.ground&&!p.wall;
+   p.evade=.26;p.cooldown=this.skills.has(2)?.5:.78;p.immune=.42;p.stun=0;p.rope=null;p.dive=null;p.attack=0;p.pending=false;
+   const attacker=this.enemies.find(e=>this.danger(e)),bolt=this.shots.find(s=>this.incoming(s));
+   if(attacker||bolt){
+    p.counter=1.75;p.rival=attacker||bolt.owner;this.slow=.32;p.immune=.72;
+    if(attacker){attacker.wind=0;attacker.stun=1.45;attacker.delay=1.75}
+    if(bolt)this.shots=this.shots.filter(s=>s!==bolt);
+    if(this.skills.has(7))p.hp=min(p.maxHP,p.hp+1);
+    this.emit('perfect',p);this.spark(p,14,0x37ffe1);
+    if(this.skills.has(6)){this.burst(7,2);this.sweep()}
+   }else if(aloft&&!p.tricked){
+    p.tricked=true;p.flip=.55;p.launch=max(p.launch,.5);p.vy=max(p.vy,6);this.addFlow();this.emit('trick',p);
+   }
+   p.roll=hypot(this.input.x,this.input.z)>.12?this.yaw+atan2(this.input.x,this.input.z):aloft?p.yaw:p.yaw+PI/2;
+   this.emit('dodge',p);
+  }
+ }
+ incoming(s){
+  const p=this.p;
+  return dist(p,s)<4.7&&abs(s.y-p.y-1)<(s.dy?3.4:1.55)&&(p.x-s.x)*s.dx+(p.z-s.z)*s.dz>0;
+ }
+ danger(e){
+  if(e.leap)return e.leap.t>.6&&dist(this.p,e.leap.to)<4.4&&abs(this.p.y-e.leap.to.y)<2.5;
+  return e.wind>0&&e.wind<=(this.skills.has(3)?.42:.28)&&!e.gunner&&dist(e,this.p)<(e.heavy?4.35:3.5)&&abs(this.p.y-e.y)<2.5;
+ }
+ attack(){
+  const p=this.p;if(p.attack>0||p.stun>0||p.evade>0||p.dive)return;
+  const charged=p.counter>0&&p.rival?.hp>0&&dist(p,p.rival)<16;
+  const e=charged?p.rival:this.nearest();
+  p.charged=charged;
+  if(charged){p.counter=0;p.immune=.48;this.emit('counter',p)}
+  if(this.canDive(e)){
+   p.dive={target:e,start:point(p.x,p.y,p.z),t:0,duration:clip(hypot(dist(p,e),p.y-e.y)/43,.23,.76)};
+   p.yaw=bear(p,e);p.rope=null;p.launch=0;p.wall=false;p.immune=p.dive.duration+.3;
+   this.emit('dive',p);return;
+  }
+  if(e&&dist(e,p)<(charged?16:9)&&abs(p.y-e.y)<3.3){
+   p.yaw=bear(p,e);p.lock=e;
+  }else p.lock=null;
+  p.combo=charged?2:p.chain>0?(p.combo+1)%3:0;p.chain=.85;p.attack=p.combo===2?.46:.33;
+  p.span=p.attack;p.pending=true;this.emit('attack',p);
+ }
+ burst(r,n){
+  const p=this.p;
+  this.shock=.52;this.emit('burst',p);this.rings.push({...point(p.x,p.y,p.z),age:0,size:r});
+  for(const e of this.enemies)if(!e.shield&&dist(p,e)<r&&abs(p.y-e.y)<3){
+   e.hp-=n;e.knock=18;e.push=bear(p,e);e.wind=0;e.stun=1;e.flash=.25;
+   this.spark(e,18,0x17ffe9);
+  }
+ }
+ hit(slam=false){
+  const p=this.p;p.pending=false;let landed=false,bounce=false;
+  for(const e of this.enemies){
+   if(e.shield||dist(p,e)>(slam?(this.skills.has(5)?8:5.5):p.combo===2?3.35:2.55)||abs(p.y-e.y)>3.6)continue;
+   if(!slam&&cos(bear(p,e)-p.yaw)<-.24&&p.combo!==2)continue;
+   landed=true;
+   e.hp-=p.charged?5:slam?(this.skills.has(5)?5:3):p.combo===2?(this.skills.has(0)?3:2):1;e.flash=.15;
+   if(!e.heavy||slam||p.charged){e.stun=.27;e.wind=0}
+   if(e.vehicle)e.stun=slam?1.25:.7;
+   if(slam&&(e.vehicle||e.drone))bounce=true;
+   if(p.combo===2&&!slam&&!e.heavy)e.vy=6.8;
+   e.knock=slam?7:3.5;e.push=bear(p,e);
+   this.spark(e,e.hp<=0?18:8,0xffc12a);
+   this.emit(e.hp<=0?'ko':'hit',e);
+  }
+  if(landed){
+   this.streak++;this.streakTime=bounce?4.5:2.7;this.peak=max(this.peak,this.streak);this.freeze=slam||p.combo===2?.056:.026;
+   this.sway=slam?.13:.058;
+   if(slam||p.charged)this.rings.push({...point(p.x,p.y,p.z),age:0,size:slam&&this.skills.has(5)?8:5.6});
+   if(this.streak%(this.skills.has(1)?4:6)===0)this.burst(9,3);
+  }
+  // Springing off a drone or car roof keeps the hero in the air for the next strike.
+  if(bounce){p.y+=1.6;p.vy=12.5;p.ground=false;p.launch=.5;p.tricked=false;p.speed=max(p.speed,11)}
+  p.charged=false;this.sweep(landed);
+ }
+ sweep(landed=true){
+  const p=this.p;
+  for(const f of this.enemies)if(f.hp<=0){
+   if(f.drone||f.vehicle){
+    this.spark(f,26,0xff7a22);this.spark(point(f.x,f.y+.8,f.z),14,0xfff0a8);
+    this.rings.push({...point(f.x,f.y,f.z),age:0,size:f.vehicle?8:4});this.emit('boom',f);
+    if(f.vehicle)this.wreck={x:f.x,y:0,z:f.z,yaw:f.yaw+.4,t:0};
+   }else this.defeated.push({...f,fall:.001,attack:0,wind:0,flash:0});
+  }
+  this.enemies=this.enemies.filter(e=>e.hp>0);
+  if(landed&&!this.enemies.length&&!this.done){
+   this.done=true;this.shots=[];this.next=4.5;this.wins++;p.hp=p.maxHP;this.clock=0;
+   this.reward={crew:100,getaway:160,drones:140}[this.kind]+(this.roof?30:0)+min(120,this.peak*10)+(this.clean?50:0);
+   this.emit('safe',p);
+  }
+ }
+ spark(o,n,color){
+  for(let i=0;i<n;i++){
+   const a=TAU*i/n;
+   this.particles.push({x:o.x,y:o.y+1.4,z:o.z,vx:sin(a)*6,vz:cos(a)*6,vy:1+Math.random()*6,life:.34,color});
+  }
+ }
+ damage(n){
+  const p=this.p;if(p.immune>0||this.dead)return;
+  p.hp=max(0,p.hp-n);p.immune=.8;p.flash=.23;p.stun=.17;p.pending=false;
+  this.streak=this.streakTime=0;this.flow=0;this.clean=false;this.sway=.1;
+  this.spark(p,7,0xff4545);this.emit('hurt',p);
+  if(!p.hp){this.dead=true;this.emit('down',p)}
+ }
+ enemy(e,dt){
+  if(e.vehicle)return this.drive(e,dt);
+  if(e.drone)return this.hover(e,dt);
+  const p=this.p,d=dist(e,p),dy=abs(e.y-p.y),old={...e};
+  e.attack-=dt;e.flash-=dt;e.stun-=dt;e.delay-=dt;e.walk=0;
+  e.vy-=26*dt;e.y+=dt*e.vy;
+  if(e.knock>0){
+   e.x+=sin(e.push)*e.knock*dt;e.z+=cos(e.push)*e.knock*dt;e.knock*=Math.exp(-8*dt);
+  }
+  if(e.wind>0){
+   e.wind-=dt;
+   if(e.wind<=0){
+    e.attack=.29;e.delay=e.heavy?1.45:1.08;
+    if(e.gunner){
+     const angle=e.aim;
+     this.shots.push({x:e.x,y:e.y+1.25,z:e.z,owner:e,dx:sin(angle),dz:cos(angle),life:1.45});
+     e.delay=1.6;this.emit('shot',e);
+    }else if(dy<2.3&&d<(e.heavy?3.95:2.9)&&cos(bear(e,p)-e.yaw)>-.25){
+     this.damage(e.heavy?2:1);
+    }
+   }
+  }else if(this.started&&e.stun<=0&&e.attack<=0&&d<15&&dy<3.3&&dist(p,this.site)<23){
+   e.yaw=bear(e,p);
+   if(e.gunner&&d<5&&e.delay>.15){
+    const back=at(e,e.yaw,-dt*2.4);
+    if(!inside(back,{...this.site,w:12,d:12})||under(back,.52))e.walk=0;
+    else{e.x=back.x;e.z=back.z;e.walk=2.4}
+   }else if(d>(e.gunner?12:e.heavy?2.75:2.08)){
+    e.walk=e.heavy?2.4:3.15;const angle=e.yaw+(d>3.6&&d<9&&!e.gunner?.35*e.hand:0);
+    e.x+=sin(angle)*dt*e.walk;e.z+=cos(angle)*dt*e.walk;
+   }else if(e.delay<=0){e.aim=e.yaw;e.wind=e.gunner?.98:e.heavy?.9:.62;e.hand*=-1}
+  }else if(dist(e,this.site)>4.2&&(d>15||dy>4)){
+   e.yaw=bear(e,this.site);e.walk=2.5;e.x+=sin(e.yaw)*dt*e.walk;e.z+=cos(e.yaw)*dt*e.walk;
+  }
+  for(const f of this.enemies)if(e!==f&&dist(e,f)<1.28){
+   const a=bear(f,e);e.x+=sin(a)*dt*2;e.z+=cos(a)*dt*2;
+  }
+  e.stride+=e.walk*dt*3.8;
+  if(this.roof){
+   e.x=clip(e.x,this.site.x-7.5,this.site.x+7.5);e.z=clip(e.z,this.site.z-7.5,this.site.z+7.5);
+  }
+  collide(e,old,false);
+ }
+ step(dt){
+  if(this.dead)return;
+  this.time+=dt;
+  this.sway=max(0,this.sway-dt);this.shock-=dt;
+  this.bolt=max(0,this.bolt-dt*2.6);
+  if(this.storm()>.5&&Math.random()<dt*.13){this.bolt=1;this.emit('thunder')}
+  if((this.streakTime-=dt)<=0)this.streak=0;
+  if(this.wreck&&(this.wreck.t+=dt)>9)this.wreck=null;
+  for(const e of this.defeated)e.fall+=dt;
+  this.defeated=this.defeated.filter(e=>e.fall<1.02);
+  for(const r of this.rings)r.age+=dt;
+  this.rings=this.rings.filter(r=>r.age<.45);
+  this.street.update(this,dt);
+  const p=this.p,i=this.input,old=point(p.x,p.y,p.z),mag=min(1,hypot(i.x,i.z)),go=mag>.09;
+  const dir=this.yaw+atan2(i.x,i.z);
+  if(go)this.started=true;
+  for(const k of ['counter','land','attack','chain','evade','immune','cooldown','stun','flash','launch','flip'])p[k]-=dt;
+  if(this.done&&(this.next-=dt)<=0)this.spawn();
+  if(this.clock>0&&this.started&&!this.done&&(this.clock-=dt)<=0){this.emit('escaped');this.skips++;this.spawn();}
+  if(i.fight||p.queued&&p.evade<=0){this.attack();if(p.evade<=0)p.queued=false}
+  if(i.swing&&!p.wall&&!p.rope&&p.launch<.24&&!i.fight)this.hook();
+  if(p.dive){
+   const v=p.dive,e=v.target,f=min(1,(v.t+=dt)/v.duration),a=p.yaw;
+   p.x=lerp(v.start.x,e.x-sin(a)*1.38,f);p.z=lerp(v.start.z,e.z-cos(a)*1.38,f);p.y=lerp(v.start.y,e.y,f*f);
+   this.yaw=turn(this.yaw,a,dt*6);
+   if(f>=1){p.vy=0;p.dive=null;p.combo=2;p.span=p.attack=.39;this.hit(true);this.emit('slam',p)}
+  }else{
+   if(p.pending&&p.span-p.attack>.135)this.hit();
+   if(p.evade>0){
+    p.x+=sin(p.roll)*dt*16;p.z+=cos(p.roll)*dt*16;
+   }else if(p.pending&&p.lock&&dist(p,p.lock)>1.48){
+    const step=min(dist(p,p.lock)-1.48,dt*(p.charged?119:58));
+    p.x+=sin(p.yaw)*step;p.z+=cos(p.yaw)*step;
+   }else if(p.rope){
+    const a=p.rope;a.t+=dt;
+    if(go)a.yaw=turn(a.yaw,dir,dt*4);
+    p.yaw=a.yaw;p.speed=lerp(p.speed,(this.skills.has(4)?33:26)+min(this.flow,6)*1.3,dt*3.6);
+    p.x+=sin(a.yaw)*p.speed*dt;p.z+=cos(a.yaw)*p.speed*dt;
+    // The line pulls up harder on the exit, with a steeper arc near low anchors.
+    const distance=hypot(a.anchor.x-p.x,a.anchor.z-p.z);
+    const pull=clip((a.anchor.y-p.y)/max(4,distance),.25,1.4);
+    const arc=a.high?1.2-9*sin(a.t*4.7):7+5*cos(5*a.t);
+    p.vy=lerp(p.vy,arc+1.7*pull,dt*6.4);
+    if(a.t>1.1)this.release();
+   }else{
+    if(go&&p.attack<=0)p.yaw=turn(p.yaw,dir,min(1,dt*17));
+    const want=go?(p.attack>0?2.2:8.6)*mag:0;
+    p.speed=lerp(p.speed,want,min(1,dt*(p.ground?15:p.launch>0?1.55:4)));
+    const heading=p.launch>0?p.yaw:go?dir:p.yaw;
+    if(p.stun<=0){p.x+=sin(heading)*p.speed*dt;p.z+=cos(heading)*p.speed*dt}
+   }
+   if(p.attack>0&&p.lock)this.yaw=turn(this.yaw,p.yaw,dt*6);
+   if(!p.rope)p.vy-=dt*26;
+   p.y+=p.vy*dt;
+  }
+  if(p.y>52){p.y=52;p.vy=min(0,p.vy)}
+  if(p.wall&&i.swing&&!go){p.x+=sin(p.yaw)*.02;p.z+=cos(p.yaw)*.02}
+  const landing=!p.ground&&p.vy< -6;
+  collide(p,old,(go||!!p.rope||i.swing)&&p.evade<=0&&!p.dive);
+  if(p.wall){p.rope=null;p.launch=0}
+  if(p.ground){
+   p.launch=0;p.tricked=false;if(landing)p.land=.27;
+   if((this.rest+=dt)>.4&&this.flow){if(this.flow>1)this.emit('bank',this.flow);this.flow=0}
+  }else this.rest=0;
+  for(const q of caches)if(!this.found.has(q.id)&&dist(p,q)<2.45&&abs(p.y-q.y)<3){
+   this.found.add(q.id);p.maxHP++;p.hp=p.maxHP;this.spark(p,20,0xffde22);this.emit('cache',q);
+  }
+  p.walk=p.wall?6:p.ground?p.speed:0;p.stride+=p.walk*dt*1.85;
+  for(const e of this.enemies)this.enemy(e,dt);
+  for(const s of this.shots){
+   s.x+=s.dx*dt*16;s.z+=s.dz*dt*16;s.y+=(s.dy||0)*dt*16;s.life-=dt;
+   if(dist(p,s)<.72&&abs(s.y-p.y-1.08)<1.02){this.damage(1);s.life=0}
+   if(level(s)>s.y||s.y<0)s.life=0;
+  }
+  this.shots=this.shots.filter(s=>s.life>0);
+  for(const f of this.particles){f.x+=f.vx*dt;f.z+=f.vz*dt;f.y+=f.vy*dt;f.vy-=19*dt;f.life-=dt}
+  this.particles=this.particles.filter(f=>f.life>0);
+ }
+}
+// Sky Race: twelve rings around the city against the clock.
+const gates=[[0,13,-72],[0,15,-32],[30,13,0],[60,16,30],[62,13,72],[30,15,90],[-28,13,62],[-60,16,30],[-90,12,0],[-62,15,-44],[-30,17,-62],[0,14,-92]].map(([x,y,z])=>point(x,y,z));
+const medals=[['Gold',38],['Silver',50],['Bronze',70]];
+class Rush extends Metro{
+ constructor(emit=()=>{}){
+  super(0);this.emit=emit;this.isRush=true;this.enemies=[];this.hideVictim=true;this.kind='race';this.gate=0;this.split=0;this.title='SKY RACE';
+  const roof=buildings.find(b=>b.x===-15&&b.z===-105);
+  this.p=fighter(-7.6,roof.h,-105,.18,8);this.yaw=.1;this.site=gates[0];
+ }
+ night(){return .82}
+ storm(){return 0}
+ step(dt){
+  if(this.finished)return;
+  super.step(dt);
+  if(this.started)this.split+=dt;
+  const p=this.p,q=this.site;
+  if(dist(p,q)<6.4&&abs(p.y+1-q.y)<8){
+   this.gate++;this.spark(p,20,0xffde22);this.rings.push({...point(p.x,p.y,p.z),age:0,size:6});
+   if(!p.ground){p.vy=max(p.vy,7);p.speed=max(p.speed,24);p.tricked=false}
+   if(this.gate>=gates.length){this.finished=true;this.emit('finish');return}
+   this.site=gates[this.gate];this.emit('gate');
+  }
+ }
+}

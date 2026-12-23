@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skyhook</title>
+<meta name="claude:search" content="Skyhook is a comic-style 3D superhero action game for phone, keyboard or controller. You swing between rooftops on a grappling line, fight street crews, drones and getaway cars, play an eight-mission story with four bosses, roam an open city that turns from sunset to neon night with storms, or race the clock through sky rings. Similar to web-swinging open-world hero games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#181529">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Skyhook"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="art/icon-192.png"><link rel="apple-touch-icon" href="art/icon-180.png">
+<link rel="stylesheet" href="game.css"><link rel="stylesheet" href="open.css"><link rel="stylesheet" href="story.css">
+</head>
+<body>
+<canvas id="world" aria-label="Third-person city. Drag to turn the camera."></canvas>
+<section id="home" aria-label="Skyhook main menu">
+<h1 aria-label="Skyhook">
+<svg class="logo" viewBox="0 0 458 300" aria-hidden="true" overflow="visible">
+<defs>
+<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff598"/><stop offset=".18" stop-color="#ffe33b"/><stop offset=".66" stop-color="#ffc20c"/><stop offset="1" stop-color="#ff870c"/></linearGradient>
+<pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><circle cx="3" cy="3" r="1.4" fill="#ed4723" opacity=".48"/></pattern>
+<path id="sky" fill-rule="evenodd" d="M3 15 18 0H111L104 32H46L44 44 96 52 104 63 96 109 81 124H-10L-4 91H55L58 79 7 71 -2 60Z M119 0H160L151 43 189 0H238L181 61 215 124H167L145 78 136 124H94Z M228 0H272L282 42 310 0H357L295 79 286 124H243L252 77Z"/>
+<path id="o" fill-rule="evenodd" d="M17 14 35 0H101L113 15 94 110 75 124H10L-2 110Z M53 32 41 92H57L69 32Z"/>
+<g id="hook">
+<path d="M19 0H59L50 44H69L78 0H119L94 124H53L63 76H44L34 124H-7Z M340 0H381L372 43 410 0H459L402 60 436 124H388L365 78 356 124H315Z"/>
+<use href="#o" x="105"/><use href="#o" x="212"/>
+</g>
+<g id="word"><use href="#sky" transform="translate(36 15) scale(1.1 1.03)"/><use href="#hook" y="136"/></g>
+</defs>
+<g transform="translate(1 18) rotate(-6 220 135)" stroke-linejoin="round">
+<g fill="#151225"><path d="M-24 40 182 24 130 47ZM5 59 214 43 90 65ZM-40 157 148 146 100 170ZM-23 179 90 169 66 184ZM-36 249 33 238 13 251Z"/></g>
+<g fill="#151225" stroke="#151225"><use href="#word" x="-5" y="14" stroke-width="18"/><use href="#word" stroke-width="18"/></g>
+<use href="#word" x="-2" y="7" fill="#e84228"/>
+<use href="#sky" transform="translate(36 15) scale(1.1 1.03)" fill="#fff9de" stroke="#151225" stroke-width="3"/>
+<use href="#hook" y="136" stroke="#151225" stroke-width="13"/>
+<use href="#hook" y="136" fill="url(#gold)" stroke="#151225" stroke-width="2.5"/>
+<clipPath id="low"><path d="M0 225 455 201V267H-4Z"/></clipPath><use href="#hook" y="136" fill="url(#dots)" clip-path="url(#low)"/>
+<path fill="#fff9de" d="M22 139H56L21 144 12 191ZM81 139H116L80 143 75 162ZM141 139H202L141 144 124 156ZM248 139H310L248 144 231 156ZM343 139H378L342 144 333 183ZM412 139H451L403 149Z"/>
+<path fill="#151225" d="M43 74 83 69 39 71ZM6 236 40 230 5 232ZM177 137 152 143 186 137ZM244 261 271 253 256 261ZM341 61 330 83 345 64ZM81 11 95 24 91 10Z"/>
+</g>
+</svg></h1>
+<div id="menuActions">
+<button id="storyBtn" class="primary"><svg viewBox="0 0 24 24"><path d="M5 3q0-2 2-1l15 9q2 1 0 2L7 22q-2 1-2-1Z"/></svg>Story Mode</button>
+<div id="classic"><button class="minor" id="roamBtn">Free Roam</button><button class="minor" id="rushBtn">Sky Race</button><button class="minor" id="install" hidden>Install app</button></div>
+</div>
+<header>
+<div class="score"><svg viewBox="0 0 24 24"><path d="m12 1 3 7 8 .6-6 5.4 2 8-7-4-7 4 2-8-6-5.4L9 8Z"/></svg><span id="best"></span></div>
+<button id="sound" class="circle" aria-label="Mute sound"><svg viewBox="0 0 24 24"><path d="M2 8h4l6-5v18l-6-5H2Z"/><path class="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14" stroke="currentColor" stroke-width="2.1" fill="none" stroke-linecap="round"/><path class="silent" d="m15 9 6 6m-6 0 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+</header>
+</section>
+<div id="display" hidden>
+ <div id="status"><div id="area">Midtown</div><div id="hp"></div><div id="totalSaved"></div></div>
+ <button id="dispatch" aria-label="Locate active crime"><span id="report"></span><span id="meters"></span></button>
+ <div id="topRight">
+  <button id="radar" aria-label="City map"><canvas width="190" height="190" id="scope"></canvas></button>
+  <button id="pause3" class="circle" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg></button>
+ </div>
+ <div id="bossHP" hidden><i></i></div><div id="timer" hidden></div><div id="chain" hidden></div><div id="signals"></div><div id="message" hidden></div>
+ <div id="tip"></div>
+ <div id="joystick" role="group" aria-label="Move in any direction"><div id="thumb"></div></div>
+ <div id="actions3">
+  <button class="ability" id="dodge"><svg viewBox="0 0 32 32"><path d="M4 8h6l7 8-7 8H4l7-8zm11 0h6l7 8-7 8h-6l7-8z"/></svg><span>Dodge</span></button>
+  <button class="ability" id="swing"><svg viewBox="0 0 32 32"><path stroke="currentColor" fill="none" stroke-width="3" d="M18 16 27 4M4 15c1 13 15 16 21 5"/><circle cx="16" cy="17" r="5"/><circle cx="27" cy="4" r="3"/></svg>Swing</button>
+  <button class="ability" id="fight"><svg viewBox="0 0 32 32"><path d="M4 11h4v5h2V6h4v9h2V4h4v11h2V7h4v9h2v4l-5 8H10l-6-9zm5 7v2h8v4h2v-6z" fill-rule="evenodd"/></svg><span>Fight</span></button>
+ </div>
+</div>
+<section id="dialog3" hidden>
+<div class="paper" role="dialog" aria-modal="true" aria-labelledby="title3">
+<h2 id="title3"></h2>
+<div id="instructions">
+ <p><b>Swing.</b> Hold to climb, and let go when the line turns gold for a boost. Tap Trick in the air. Keep the chain going without landing to earn rep.</p>
+ <p><b>Fight.</b> Hold for a combo. Dodge as the warning turns gold, then hit Fight to counter. Chain hits without taking damage to unleash a shockwave.</p>
+ <p><b>Strike.</b> Dive onto getaway cars from above. Zip to drones from anywhere nearby, then bounce to the next one.</p>
+ <p id="desktop">WASD to move · Mouse drag or Q/E to look · Space to swing · J to fight · K to dodge · M for map · F to face target</p>
+</div>
+<div id="map3" hidden>
+ <canvas width="600" height="600" id="atlas"></canvas>
+ <div id="legend"></div>
+ <div id="stations"><button>West Harbor</button><button>Midtown</button><button>East Heights</button></div>
+ <button class="minor" id="warp">Travel to crime</button>
+</div>
+<div id="outcome" hidden></div>
+<div class="options" id="options"><button class="minor" id="showMap">Map</button><button class="minor" id="locker">Suits &amp; skills</button><button class="minor" id="volume3">Sound on</button></div>
+<button class="primary" id="continue3">Resume</button>
+<button class="minor" id="exit3">Main menu</button>
+</div>
+</section>
+<section id="hq" hidden></section>
+<script src="metro.js"></script><script src="street.js"></script><script src="district.js"></script><script src="renderer.js"></script><script src="audio.js"></script><script src="story.js"></script><script src="hq.js"></script><script src="main.js"></script>
+</body>
+</html>
