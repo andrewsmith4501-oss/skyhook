@@ -223,7 +223,7 @@ class Metro{
   else if(foe){
    a.yaw=turn(a.yaw,bear(a,foe),min(1,dt*12));
    if(this.started&&a.delay<=0&&!foe.shield&&!foe.leap&&abs(foe.y-a.y)<2){
-    a.combo=(a.combo+1)%3;a.span=a.attack=.36;a.delay=1.05;foe.hp-=1;foe.flash=.12;foe.knock=1.5;foe.push=a.yaw;
+    a.combo=(a.combo+1)%3;a.span=a.attack=.36;a.delay=1.05;foe.hp-=this.perks?.has('echo')?2:1;foe.flash=.12;foe.knock=1.5;foe.push=a.yaw;
     this.spark(foe,6,0x8f8bff);this.emit(foe.hp<=0?'ko':'assist',foe);this.sweep(true);
    }
   }else a.yaw=turn(a.yaw,p.yaw,min(1,dt*5));
@@ -232,13 +232,13 @@ class Metro{
  // The same prompts at a fixed spot: breakers, charges and locks.
  work(site,stages,done){
   if(!this.bench)this.bench={x:site.x,y:site.y,z:site.z,yaw:this.p.yaw,speed:0,stage:0,stages,shy:0};
-  const e=this.bench;e.yaw=this.p.yaw;this.board(e);Object.assign(this.qte,{fixed:true,done,limit:1.5});
+  const e=this.bench;e.yaw=this.p.yaw;this.board(e);Object.assign(this.qte,{fixed:true,done,limit:this.perks?.has('inez')?1.9:1.5});
  }
  board(e){
   const p=this.p;
   p.dive=null;p.rope=null;p.attack=0;p.pending=false;p.vy=0;p.speed=0;p.land=.27;p.queued=false;p.wall=false;
   Object.assign(this.input,{swing:false,fight:false,dodge:false});
-  this.shots=[];this.qte={car:e,phase:'ready',t:0,limit:max(.95,1.45-.05*floor(this.wins/4)),turn:e.yaw};
+  this.shots=[];this.qte={car:e,phase:'ready',t:0,limit:max(.95,1.45-.05*floor(this.wins/4))*(this.perks?.has('inez')?1.25:1),turn:e.yaw};
   this.sway=.12;this.emit('board',e);
  }
  // The quick time event. Prompts run in real time while the city slows down around them.
@@ -337,7 +337,7 @@ class Metro{
   const s=dest==='crime'?this.site:dest;
   const d=dest==='crime'&&!car?(this.roof?6:9):0;
   const q=car?at(s,s.yaw,-13):point(s.x,s.y,s.z-d);
-  this.p=fighter(q.x,q.y,q.z,car?s.yaw:0,8+this.found.size);this.p.kit=this.kit;this.yaw=this.p.yaw;this.pitch=.27;this.started=false;this.dead=false;
+  this.p=fighter(q.x,q.y,q.z,car?s.yaw:0,8+this.found.size+(this.extra||0));this.p.kit=this.kit;this.yaw=this.p.yaw;this.pitch=.27;this.started=false;this.dead=false;
   this.input={x:0,z:0};this.particles=[];this.qte=null;this.finale=null;this.hazards=[];this.lean=0;this.bench=null;
   this.shots=[];this.streak=this.shock=this.streakTime=this.freeze=this.slow=this.flow=this.rest=0;this.rings=[];this.defeated=[];
   if(this.clock&&!this.isStory)this.clock=this.kind==='bombs'?36:90;

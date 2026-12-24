@@ -20,7 +20,59 @@ varying float material,depth;
 uniform sampler2D atlas;
 uniform float night,power,wet,bolt,back,rim;
 uniform vec3 eye;
+#ifndef ES3
+#define REFLECTED 1.
+#endif
 float random(vec2 p){return fract(sin(dot(p,vec2(23.43,41.47)))*4938.6);}
+#ifdef ES3
+// Every building as a box, so light can be traced to it: half width, half depth, height.
+uniform vec4 city[64];
+uniform float fine;
+// Film sets are lit by one lamp: place and strength, its color, and the light everywhere else.
+uniform vec4 lampAt;uniform vec3 lampTint,ambient;
+const vec3 L=vec3(.2007,.4562,.8668);
+#define REFLECTED (1.-.93*fine)
+vec4 cell(vec2 id){return id.x<0.||id.y<0.||id.x>7.||id.y>7.?vec4(0.):city[int(id.x)*8+int(id.y)];}
+float covered(vec3 P,vec2 id){
+ vec4 b=cell(id);if(b.z<=0.)return 0.;
+ vec2 c=id*30.-105.,t1=(c-b.xy-P.xz)/L.xz,t2=(c+b.xy-P.xz)/L.xz;
+ float a=max(max(t1.x,t1.y),0.),e=min(t2.x,t2.y),v=b.z-(P.y+L.y*a);
+ return clamp(min((e-a)*.22,v)/(.16+a*.03),0.,1.);
+}
+// How much of the sun or moon is blocked at P.
+float shadow(vec3 P){
+ float s=0.,row=floor(P.z/30.)+4.,t=0.;
+ for(int n=0;n<4;n++){
+  float e=((row-3.)*30.-P.z)/L.z,i=floor((P.x+L.x*t)/30.)+4.,j=floor((P.x+L.x*e)/30.)+4.;
+  if(P.y+L.y*t>50.)break;
+  s=max(s,covered(P,vec2(i,row)));if(j!=i)s=max(s,covered(P,vec2(j,row)));
+  if(s>.99)break;
+  t=e;row+=1.;
+ }
+ return s;
+}
+// The city as seen in wet asphalt: walk the blocks along the reflected ray and light the first wall it meets.
+vec3 mirror(vec3 P,vec3 R,float edge){
+ vec2 id=floor(P.xz/30.)+4.,q=sign(R.xz)*max(abs(R.xz),vec2(1e-3)),inv=1./q,s=sign(q),next=((id-4.+max(s,0.))*30.-P.xz)*inv,step1=30.*abs(inv);
+ for(int n=0;n<5;n++){
+  vec4 b=cell(id);
+  if(b.z>0.){
+   vec2 c=id*30.-105.,a=(c-b.xy*s-P.xz)*inv,e=(c+b.xy*s-P.xz)*inv;
+   float t=max(a.x,a.y),y=P.y+R.y*t;
+   if(t>0.&&t<min(e.x,e.y)&&y<b.z){
+    float u=a.x>a.y?P.z+R.z*t:P.x+R.x*t,fade=exp(-t*.016),k=random(floor(vec2(u,y)/vec2(1.52,2.32)));
+    vec2 f=fract(vec2(u,y)/vec2(1.52,2.32));
+    if(y<4.3){vec3 neon=id.x<3.?vec3(1.,.52,.16):id.x<5.?vec3(.22,.9,.88):vec3(1.,.28,.42);return (y>2.6?neon*1.25:vec3(1.,.62,.28)*.8)*fade;}
+    float pane=smoothstep(.06,.2,f.x)*smoothstep(.98,.84,f.x)*smoothstep(.1,.24,f.y)*smoothstep(.95,.82,f.y);
+    vec3 warm=mix(vec3(1.,.62,.3),vec3(.42,.72,.95),step(.8,fract(k*17.)));
+    return mix(vec3(.05,.04,.11),warm*.95,pane*step(edge,k))*fade;
+   }
+  }
+  if(next.x<next.y){next.x+=step1.x;id.x+=s.x;}else{next.y+=step1.y;id.y+=s.y;}
+ }
+ return mix(vec3(.42,.20,.46),vec3(.07,.07,.2),smoothstep(0.,.4,R.y));
+}
+#endif
 // A furnished room behind each window, drawn by following the view ray to its walls.
 vec3 room(vec2 f,vec3 d,float k,vec2 id,float lamp){
  vec3 size=vec3(1.52,2.32,2.3),p=vec3(f*size.xy,0.);
@@ -45,11 +97,25 @@ vec3 room(vec2 f,vec3 d,float k,vec2 id,float lamp){
 void main(){
  if(back>0.){
   float far=smoothstep(14.,75.,depth);
-  gl_FragColor=vec4(mix(vec3(.055,.045,.11),mix(vec3(.85,.47,.42),vec3(.25,.19,.48),night),far*.8),1.);return;
+  gl_FragColor=vec4(mix(vec3(.055,.045,.11),mix(vec3(.85,.47,.42),vec3(.25,.19,.48),night),far*.8),1.-exp(-depth*.05));return;
  }
  vec3 c=color,lamplit=vec3(0.);float lit=0.;
  vec3 ray=normalize(world-eye);
  vec2 p=world.xz;
+#ifdef ES3
+ vec3 N=normalize(cross(dFdx(world),dFdy(world)));if(dot(N,ray)>0.)N=-N;
+ if(lampAt.w>0.){
+  // On a set: a warm key light that falls off, a cool edge light behind, and glowing things that glow.
+  if(material<5.5){
+   vec3 d=lampAt.xyz-world;float q=dot(d,d),k=max(0.,dot(N,d/sqrt(q)));k=.12+.88*mix(k,floor(k*5.+.5)/5.,.45);
+   vec3 e0=ambient+lampTint*k*lampAt.w/(1.+q*.22);c*=e0/(1.+.32*max(e0.r,max(e0.g,e0.b)))*1.22;
+   if(rim>0.){float e=pow(1.-max(0.,dot(N,-ray)),2.4);c+=e*(ambient*.55+lampTint*.10)*smoothstep(-.4,.5,N.y+.2);}
+  }else c*=1.35;
+  gl_FragColor=vec4(c,1.-exp(-depth*.05));return;
+ }
+ float away=dot(N,L),blocked=0.;
+ if(fine>0.&&depth<105.&&material<4.5&&(material<.5||material>2.5||away>0.))blocked=shadow(world+N*.03)*(1.-smoothstep(80.,105.,depth));
+#endif
  if(material>9.5){
   float tag=floor(material-9.5),k=floor(tag/16.);
   vec2 m=mod(world.xz,30.)-15.;
@@ -122,6 +188,9 @@ void main(){
   float wave=sin(19.*p.y+3.*sin(p.x*4.))+sin(p.y*14.+p.x);
   c*=.84+.2*grit;
   float shade=texture2D(atlas,vec2(p.x/256.+.5,p.y/512.+.75)).r;
+#ifdef ES3
+  shade=min(shade,mix(1.,.27,blocked));
+#endif
   c*=mix(vec3(.57,.61,.80),vec3(1.17,.99,.98),shade);
   c+=vec3(.71,.32,.08)*sun*(.19+.08*wave+.27*grit)*shade;
   if(a>3.6)c+=vec3(.21,.09,.025)*(.5+.22*wave)*smoothstep(3.6,4.56,a);
@@ -135,7 +204,7 @@ void main(){
    neon=mix(neon,vec3(1.,.66,.24),smoothstep(.2,.8,sin(p.y*.19+1.)));
    float ripple=.72+.28*sin(p.y*21.+3.*sin(p.x*9.));
    c=mix(c,c*.80+vec3(.03,.03,.07),wet);
-   c+=neon*ripple*wet*graze*(.10+.62*pool)*(1.-smoothstep(1.,5.2,a));
+   c+=neon*ripple*wet*graze*(.10+.62*pool)*(1.-smoothstep(1.,5.2,a))*REFLECTED;
   }
  }else if(material>3.5&&material<4.5){
   if(fract(world.x*.33)<.016||fract(world.z*.33)<.016)c*=.77;
@@ -154,10 +223,14 @@ void main(){
  }
 #ifdef ES3
  // Light from the low sun or the moon, in flat steps like inked shading.
- vec3 N=normalize(cross(dFdx(world),dFdy(world)));if(dot(N,ray)>0.)N=-N;
  if(material<2.5||material>3.5&&material<4.5){
-  float key=max(0.,dot(N,normalize(vec3(.42,.62,.66))));key=floor(key*4.+.5)/4.;
-  c*=mix(mix(vec3(.80,.72,.88),vec3(1.26,1.10,.94),key),mix(vec3(.80,.82,1.02),vec3(1.02,1.12,1.34),key),night);
+  float key=max(0.,dot(N,normalize(vec3(.42,.62,.66))));key=floor(key*4.+.5)/4.*(1.-.88*blocked);
+  c*=mix(mix(vec3(.72,.65,.90),vec3(1.42,1.17,.90),key),mix(vec3(.76,.79,1.02),vec3(1.08,1.20,1.46),key),night);
+  // Corners and pavements darken where buildings meet the ground.
+  if(fine>0.&&world.y<5.){
+   vec2 id=floor(p/30.)+4.;vec4 b=cell(id);vec2 o=abs(p-(id*30.-105.))-b.xy;
+   if(b.z>0.){float g=max(o.x,o.y);c*=1.-.34*(world.y<.2?exp(-max(g,0.)*.9):exp(-world.y*1.1)*.7);}
+  }
  }
  if(night>0.&&world.y<11.&&material<2.5){
   vec2 m=mod(p,30.)-15.;float h=(world.y-3.9)*.8;
@@ -172,9 +245,25 @@ void main(){
 
  if(material>.5&&material<5.5)c*=mix(vec3(1.),vec3(.55,.63,.92),night);
  if(material<8.)c+=bolt*vec3(.20,.24,.36);
+#ifdef ES3
+ // Streets mirror the city at night, and all of it once they are wet.
+ float shine=max(night*.55,wet);
+ if(fine>0.&&shine>.05&&material>2.5&&material<3.5&&depth<85.){
+  vec2 q=abs(mod(p+15.,30.)-15.);
+  float road=1.-smoothstep(4.35,4.6,min(q.x,q.y));
+  if(road>0.){
+   float pool=smoothstep(-.3,1.,sin(p.x*.61+2.*sin(p.y*.31))+sin(p.y*.47+p.x*.17)),rough=mix(.010,.0035,pool*wet)*smoothstep(70.,6.,depth);
+   // Grit scatters the image up and down far more than sideways, so lights stretch into streaks.
+   float g1=random(floor(p*34.))-.5,g2=random(floor(p.yx*27.)+3.)-.5;
+   vec3 R=reflect(ray,normalize(vec3(rough*g2*1.4,1.,rough*g2*1.4)));R.y=max(R.y*(1.+g1*mix(.55,.22,pool*wet)),.012);
+   float edge=.64-.25*night*step(.01,power)+.31*night*step(power,.0),k=(.16+.84*pow(1.-abs(ray.y),2.5))*mix(.22+.5*pool,.45+.55*pool,wet)*shine*road*(1.-smoothstep(60.,85.,depth));
+   c=c*(1.-.45*k)+mirror(world,R,edge)*k*1.15;
+  }
+ }
+#endif
  vec3 haze=mix(vec3(1.,.56,.46),vec3(.29,.21,.55),night);
  haze=mix(haze,vec3(.20,.21,.40),wet*.55)+bolt*vec3(.22,.25,.34);
- gl_FragColor=vec4(mix(c,haze,fog*(.85+.1*wet)),1.);
+ gl_FragColor=vec4(mix(c,haze,fog*(.85+.1*wet)),1.-exp(-depth*.05));
 }`;
 const skyVS=`attribute vec2 pos;varying vec2 uv;
 void main(){uv=pos;gl_Position=vec4(pos,.9999,1.);}`;
@@ -253,16 +342,34 @@ const blurFS=`
 precision highp float;
 varying vec2 uv;uniform sampler2D tex;uniform vec2 px;
 void main(){gl_FragColor=vec4(texture2D(tex,uv).rgb*.227+(texture2D(tex,uv+px*1.385).rgb+texture2D(tex,uv-px*1.385).rgb)*.316+(texture2D(tex,uv+px*3.231).rgb+texture2D(tex,uv-px*3.231).rgb)*.0705,1.);}`;
+// Shafts of light, smeared outward from the sun.
+const raysFS=`
+precision highp float;
+varying vec2 uv;uniform sampler2D tex;uniform vec2 sun;uniform float speed;
+void main(){
+ vec3 c=texture2D(tex,uv).rgb,s=vec3(0.);vec2 d=(sun-uv)/20.,q=uv;float w=1.;
+ for(int i=0;i<18;i++){q+=d;vec2 o=q-sun;s+=texture2D(tex,clamp(q,.002,.998)).rgb*w*(1.-smoothstep(.02,.5,length(o)));w*=.955;}
+ gl_FragColor=vec4(c+s*speed*.036*(1.-smoothstep(.2,1.25,length(uv-sun))),1.);
+}`;
+const copyFS=`
+precision highp float;
+varying vec2 uv;uniform sampler2D tex;uniform vec2 px;
+void main(){gl_FragColor=vec4((texture2D(tex,uv+px*vec2(-1.,-1.)).rgb+texture2D(tex,uv+px*vec2(1.,-1.)).rgb+texture2D(tex,uv+px*vec2(-1.,1.)).rgb+texture2D(tex,uv+px).rgb)*.25,1.);}`;
 const printFS=`
 precision highp float;
 varying vec2 uv;
-uniform sampler2D tex,soft;
+uniform sampler2D tex,soft,wide;
 uniform vec2 px;
-uniform float speed,hit,night,dots,comic;
+uniform float speed,hit,night,dots,comic,focus,lens,clock;
 void main(){
  vec2 c=uv-.5;float r=dot(c,c);
  vec2 slip=normalize(c+1e-4)*px*(.35+r*3.+speed*r*13.+hit*7.)*comic;
  vec3 col=vec3(texture2D(tex,uv+slip).r,texture2D(tex,uv).g,texture2D(tex,uv-slip).b);
+ if(lens>0.){
+  // A real lens: sharp at the focus distance, soft in front and behind.
+  float z=texture2D(tex,uv).a,far=smoothstep(.05,.34,abs(z-focus)*(z<focus?1.5:1.));
+  col=mix(col,texture2D(wide,uv).rgb,far*lens);
+ }
  if(speed>.02){vec3 s=vec3(0.);for(int i=1;i<5;i++)s+=texture2D(tex,uv-c*r*speed*.055*float(i)).rgb;col=mix(col,s*.25,clamp(r*3.4*speed,0.,.75));}
  col+=texture2D(soft,uv).rgb*(.42+.34*night);
  if(comic>0.){
@@ -274,6 +381,7 @@ void main(){
  float l=dot(col,vec3(.3,.55,.15));
  col=mix(vec3(l),col,1.12);col=mix(col,col*col*(3.-2.*col),.34);
  col*=1.-.42*smoothstep(.16,.62,r);
+ if(lens>0.)col+=(fract(sin(dot(gl_FragCoord.xy+floor(clock*18.)*7.,vec2(12.9898,78.233)))*43758.5453)-.5)*.03;
  if(hit>.5)col=mix(vec3(.07,.03,.16),mix(vec3(1.,.82,.16),vec3(1.),step(.72,l)),step(.34,l));
  gl_FragColor=vec4(col,1.);
 }`;
@@ -448,11 +556,41 @@ function blockMesh(b){
   flat(x,.1,z,20,2,0xedb47d);flat(x,.11,z,2,20,0xedb47d);
   for(let a of [-6,-3,3,6])for(let v of [-6,6])tree(x+a,z+v,id+a);
  }
+ if(!b.park)neon(b,trim);
  streetSignal(b,true,0);lamp(x-10.23,z-8.47,-1);lamp(x+10.23,z+8.47,1);
  if(id%3!==1)tree(x-10.23,z+5,id);
  if(id%2===1)tree(x+10.23,z-5,id);
  if(r()<.74)car(x-11.64,z+1,PI,[0xf45d53,lemon,0x219891][id%3]);
  if(r()<.5)car(x+11.64,z+3,0,id%2?0x5a79be:light);
+}
+// Vertical signs up the corners, billboards on the roofs, and bulbs strung over the side streets.
+function neon(b,trim){
+ const {x,z,w,d,h,id}=b,c2=[0xff5fa8,0x4be8ff,0xffc93a,0x9b7bff][id%4],k=id%2?1:-1;
+ if(h>15&&id%5!==0){
+  const X=x+k*(w-1.1),Z=z-d-.75,top=min(h-1.5,16);
+  box(X,(top+6)/2,Z,1.3,top-5.4,.34,navy);
+  for(let y=6.3,i=0;y<top-.6;y+=1.35,i++){
+   const g=(id*7+i*5)%4;
+   if(g===0)box(X,y,Z-.19,.8,.8,.06,c2,6);
+   else if(g===1){box(X,y+.28,Z-.19,.82,.15,.06,c2,6);box(X,y-.28,Z-.19,.82,.15,.06,c2,6);box(X,y,Z-.19,.15,.7,.06,c2,6)}
+   else if(g===2){box(X-.3,y,Z-.19,.15,.8,.06,c2,6);box(X+.3,y,Z-.19,.15,.8,.06,c2,6);box(X,y,Z-.19,.6,.15,.06,c2,6)}
+   else tube([X,y,Z-.16],[X,y,Z-.22],.42,.42,c2,8);
+  }
+  for(const s of [-1,1])box(X+s*.62,(top+6)/2,Z-.02,.07,top-5.2,.42,trim,6);
+ }
+ if(id%4===2&&h<32){
+  // A billboard: an original little poster in glowing blocks.
+  const Y=h+4.1,Z=z-d+1.2;for(const s of [-1,1])box(x+s*3.2,h+1.3,Z+.3,.22,2.6,.22,dark);
+  box(x,Y,Z,8.6,4.2,.3,navy);box(x,Y,Z-.17,8.1,3.7,.05,[0x5b2a7e,0x14586e,0x8c2f4a,0x26316f][(id>>2)%4],6);
+  const A=(id>>2)%3;
+  if(A===0){tube([x-1.6,Y-1.2,Z-.2],[x-1.6,Y-.2,Z-.2],.75,1.35,0xfff0c0,10);for(let i=0;i<4;i++)tube([x-2.4+i*.55,Y,Z-.3],[x-2.2+i*.55,Y+1.35,Z-.3],.07,.05,0xffd23a,4);for(let i=0;i<3;i++)box(x+1.9,Y+.9-i*.85,Z-.22,2.5-i*.5,.4,.05,0xffc93a,6)}
+  else if(A===1){for(let i=0;i<9;i++){const v=.5+1.3*abs(sin(i*1.3+id));box(x-3.2+i*.8,Y-1.4+v,Z-.22,.5,v*2,.05,i%2?0x2effdf:0xff5fa8,6)}}
+  else{tube([x-1.8,Y,Z-.18],[x-1.8,Y,Z-.24],1.3,1.3,0xffc93a,16);tube([x-1.2,Y+.3,Z-.25],[x-1.2,Y+.3,Z-.3],1.05,1.05,0x26316f,16);for(let i=0;i<3;i++)box(x+1.8,Y+.8-i*.8,Z-.22,2.8,.35,.05,0xfff0c0,6)}
+ }
+ if(zone(b)===1||id%7===3)for(const v of [-4,4]){
+  let q=null;
+  for(let i=0;i<=10;i++){const u=i/10,o=[x+w+u*(30-2*w)*.98,6.6-1.1*sin(u*PI),z+v];if(q)tube(q,o,.025,.025,dark,3);if(i%1===0&&i&&i<10)box(o[0],o[1]-.13,o[2],.17,.2,.17,[0xffc27a,0xff8f6a,0xffe39a][i%3],6);q=o}
+ }
 }
 function outskirts(){
  flat(0,-.01,0,252,252,0x534969,3);
@@ -480,8 +618,14 @@ function outskirts(){
   tube([-141,y,z],[-141,9+25*(1-cos((z+8)*PI/80))*.5,z+8],.32,.32,0xad4d53,4);
  }
 }
+let stageLamp=null;
 function castShadow(start,y){
  const stop=used;
+ if(stageLamp){
+  const [a,b,c]=stageLamp;
+  for(let i=start;i<stop;i+=7){const h=min(stream[i+1],b-.35),k=min(4,(b-y)/(b-h));vertex(a+(stream[i]-a)*k,y+.012,c+(stream[i+2]-c)*k,.07,.045,.11,0)}
+  return;
+ }
  for(let i=start;i<stop;i+=7){
   const h=max(0,stream[i+1]-y);
   vertex(stream[i]-.22*h,y+.016,stream[i+2]-.86*h,.16,.125,.23,0);
@@ -501,7 +645,7 @@ function joint(start,end,l1,l2,dx,dy,dz){
 function avatar(p,hero,t){
  const jacket=p.kit?.coat||lemon,trim=p.kit?.trim||aqua,scarf=p.kit?.scarf||scarlet;
  const bossColor={Rivet:0xf35616,Sideband:0x149594,Crown:0x6526a4,Conductor:0x2c313d}[p.boss];
- const plain=!!p.kit?.plain,skin=0xc98a5e,hair=0x2a1c28;
+ const plain=!!p.kit?.plain;
  const heavy=!!p.heavy,col=p.flash>0?light:hero?jacket:bossColor|| (p.guard||p.type==='bulwark'?0x3f6fc4:p.bomber?0x8fa32c:heavy?0x994ad7:p.gunner?0x14a3b5:0xe73b52);
  const size=heavy?1.21:1,step=sin(p.stride)*min(1,p.walk/4),air=!p.ground;
  const flip=p.flip>0,ev=p.evade>0&&!flip,climb=hero&&p.wall,att=p.attack>0;
@@ -533,6 +677,7 @@ function avatar(p,hero,t){
   if(climb){knee=[side*.29,.72+.18*swing,.2];foot=[side*.26,.35+.22*swing,.18]}
   if(kick){const k=p.dive?1:strike;foot=[.17,lerp(.15,p.dive?.34:1.02,k),lerp(.08,.98,k)]}
   if(ev){knee=[side*.41,.42,.21];foot=[side*.61,.13,0]}
+  if(p.sit){knee=[side*.24,.98,.45];foot=[side*.24,.52,.5]}
   knee=joint(hip,foot,.476,.47,side*.21,.13,1);
   tube(hip,knee,.176,.158,navy);tube(knee,foot,.141,.109,dark);
   oval(...knee,.155,.153,.15,0x514567,6);
@@ -570,7 +715,8 @@ function avatar(p,hero,t){
    }
   }
  }
- const lean=att?.083*strike:.06;
+ const lean=att?.083*strike:.06,torso={ts:base.ts,tc:base.tc};
+ if(p.look)Object.assign(base,{ts:sin(p.look),tc:cos(p.look)});
  if(hero&&!plain){
   for(const side of [-1,1]){
    tube([side*.24,1.55,-.24],[side*.235,1.112,-.261],.05,.047,dark,5);
@@ -579,9 +725,7 @@ function avatar(p,hero,t){
   }
  }
  if(plain){
-  // Sam, out of the suit: just a kid with messy hair.
-  oval(0,1.9,lean,.29,.33,.29,skin,10);oval(0,1.99,lean-.07,.325,.3,.31,hair,9);oval(.08,2.17,lean+.09,.25,.13,.2,hair,7);oval(-.14,2.13,lean+.13,.17,.1,.15,hair,6);
-  for(const s of [-1,1]){oval(s*.105,1.89,lean+.265,.036,.05,.03,dark,5);oval(s*.29,1.88,lean,.06,.08,.06,skin,5)}
+  headOf(cast.Sam,t,p);
  }else oval(0,1.907,lean,.356,.383,.34,hero?col:dark,10);
  if(hero&&!plain){
   for(const s of [-1,1]){
@@ -630,6 +774,7 @@ function avatar(p,hero,t){
    tube([cos(a)*.74,2+sin(a)*.74,-.26],[cos(b)*.74,2+sin(b)*.74,-.26],.05,.05,j%3?0x8d93a8:0xc8ff3a,4);
   }
  }
+ Object.assign(base,torso);
  for(let side of [-1,1]){
   let move=-step*side,hit=side===(p.combo===1?-1:1)&&att&&p.combo!==2;
   const shoulder=[side*.361,1.47,.014];
@@ -654,6 +799,7 @@ function avatar(p,hero,t){
    box(.25,1.434,hand[2]+.43,.096,.117,.14,scarlet);
   }
   if(p.fall)hand=[side*.79,1.15,.1];
+  if(p.gest){const q=p.gest[side<0?'l':'r'];if(q)hand=[...q]}
   elbow=joint(shoulder,hand,.418,.407,side*.65,-.94,-.73);
   tube(shoulder,elbow,heavy?.21:.16,.125,col);tube(elbow,hand,.132,.098,navy);
   oval(...shoulder,heavy?.26:.172,.17,.177,heavy&&!hero?0x5f416e:col,6);
@@ -950,10 +1096,11 @@ function renderer(canvas){
   gl.bindAttribLocation(prog,0,'pos');gl.bindAttribLocation(prog,1,'tint');gl.bindAttribLocation(prog,2,v===glowVS?'uv':'mat');if(v===glowVS)gl.bindAttribLocation(prog,3,'kind');
   gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
-  return {prog,...Object.fromEntries(['eye','right','up','forward','scale','night','power','wet','bolt','ink','back','rim','clock','tex','soft','px','speed','hit','dots','comic'].map(k=>[k,gl.getUniformLocation(prog,k)]))};
+  return {prog,...Object.fromEntries(['eye','right','up','forward','scale','night','power','wet','bolt','ink','back','rim','clock','tex','soft','px','speed','hit','dots','comic','sun','wide','focus','lens','city','fine','lampAt','lampTint','ambient'].map(k=>[k,gl.getUniformLocation(prog,k)]))};
  }
  const main=program(vert,frag),bg=program(skyVS,skyFS),shine=program(glowVS,glowFS),lightBuffer=gl.createBuffer();
- const passes=two&&{bright:program(postVS,brightFS),blur:program(postVS,blurFS),print:program(postVS,printFS),plain:program(postVS,plainFS)};
+ const passes=two&&{bright:program(postVS,brightFS),blur:program(postVS,blurFS),print:program(postVS,printFS),plain:program(postVS,plainFS),rays:program(postVS,raysFS),copy:program(postVS,copyFS)};
+ const plan=new Float32Array(256);blocks.forEach((b,i)=>plan.set([b.w,b.d,b.h,0],i*4));
  // Off-screen targets: a smooth multisampled one to draw in, then textures for the print pass.
  let target=null,direct=!two;
  function targets(w,h){
@@ -966,14 +1113,15 @@ function renderer(canvas){
   gl.activeTexture(gl.TEXTURE1);
   T.color=texture(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,w,h,gl.LINEAR);T.flat=frame(T.color);
   T.a=texture(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,qw,qh,gl.LINEAR);T.fa=frame(T.a);T.b=texture(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,qw,qh,gl.LINEAR);T.fb=frame(T.b);T.qw=qw;T.qh=qh;
+  T.c=texture(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,qw,qh,gl.LINEAR);T.fc=frame(T.c);T.d=texture(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,qw,qh,gl.LINEAR);T.fd=frame(T.d);
   T.draw=gl.createFramebuffer();T.frames.push(T.draw);gl.bindFramebuffer(gl.FRAMEBUFFER,T.draw);
   for(const [kind,slot] of [[gl.RGBA8,gl.COLOR_ATTACHMENT0],[gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT]]){const b=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,b);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,min(4,gl.getParameter(gl.MAX_SAMPLES)),kind,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,slot,gl.RENDERBUFFER,b);T.buffers.push(b)}
   gl.activeTexture(gl.TEXTURE0);
   if(T.frames.some(f=>{gl.bindFramebuffer(gl.FRAMEBUFFER,f);return gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE}))direct=true;
   return target=T;
  }
- function finish(g,quad){
-  const T=target,comic=comicLook&&quality>.7;
+ function finish(g,quad,sun){
+  const T=target,F=g.film,comic=comicLook&&quality>.7||!!F;
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,T.draw);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,T.flat);
   gl.blitFramebuffer(0,0,T.w,T.h,0,0,T.w,T.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
   gl.disable(gl.DEPTH_TEST);gl.disableVertexAttribArray(1);gl.disableVertexAttribArray(2);gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
@@ -981,9 +1129,17 @@ function renderer(canvas){
   if(comic){
    pass(passes.bright,T.fa,T.qw,T.qh,T.color,1/T.w,1/T.h);gl.drawArrays(gl.TRIANGLES,0,3);
    for(const s of [1,2.2]){pass(passes.blur,T.fb,T.qw,T.qh,T.a,s/T.qw,0);gl.drawArrays(gl.TRIANGLES,0,3);pass(passes.blur,T.fa,T.qw,T.qh,T.b,0,s/T.qh);gl.drawArrays(gl.TRIANGLES,0,3)}
+   let bloom=T.a;
+   if(sun){pass(passes.rays,T.fb,T.qw,T.qh,T.a);gl.uniform2f(passes.rays.sun,sun[0],sun[1]);gl.uniform1f(passes.rays.speed,sun[2]);gl.drawArrays(gl.TRIANGLES,0,3);bloom=T.b}
+   if(F){
+    pass(passes.copy,T.fc,T.qw,T.qh,T.color,1/T.w,1/T.h);gl.drawArrays(gl.TRIANGLES,0,3);
+    for(const s of [.7,1.35]){pass(passes.blur,T.fd,T.qw,T.qh,T.c,s/T.qw,0);gl.drawArrays(gl.TRIANGLES,0,3);pass(passes.blur,T.fc,T.qw,T.qh,T.d,0,s/T.qh);gl.drawArrays(gl.TRIANGLES,0,3)}
+   }
    const P=passes.print;pass(P,null,T.w,T.h,T.color,1/T.w,1/T.h);
-   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,T.a);gl.uniform1i(P.soft,3);
-   const p=g.p;gl.uniform1f(P.speed,p.ground?0:clip((p.speed-17)/16,0,1));gl.uniform1f(P.hit,g.flashFrame>0?1:0);gl.uniform1f(P.night,g.night());gl.uniform1f(P.dots,max(1,T.w/(canvas.clientWidth||T.w)));gl.uniform1f(P.comic,1);
+   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,bloom);gl.uniform1i(P.soft,3);
+   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,F?T.c:T.a);gl.uniform1i(P.wide,2);
+   gl.uniform1f(P.lens,F?F.lens??1:0);gl.uniform1f(P.focus,F?1-Math.exp(-F.focus*.05):0);gl.uniform1f(P.clock,g.time);
+   const p=g.p;gl.uniform1f(P.speed,F||p.ground?0:clip((p.speed-17)/16,0,1));gl.uniform1f(P.hit,g.flashFrame>0?1:0);gl.uniform1f(P.night,g.night());gl.uniform1f(P.dots,max(1,T.w/(canvas.clientWidth||T.w)));gl.uniform1f(P.comic,comicLook?1:.001);
   }else pass(passes.plain,null,T.w,T.h,T.color);
   gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0);
  }
@@ -1015,25 +1171,31 @@ function renderer(canvas){
  gl.enableVertexAttribArray(0);
  return function render(g){
   const width=canvas.width,height=canvas.height,ratio=width/height;
-  const p=g.p,yaw=g.yaw,pitch=g.pitch+(p.dive?.32:0)+.26*g.closeCamera+.08*g.sway*sin(g.time*83),cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch);
-  const fy=min(1.72,1.99*sqrt(ratio))*(1-.105*clip(p.speed/26,0,1.5)+.065*clip(g.slow*4,0,1)),fx=fy/ratio;
+  const p=g.p,F=g.film,yaw=F?F.yaw:g.yaw,pitch=F?F.pitch:g.pitch+(p.dive?.32:0)+.26*g.closeCamera+.08*g.sway*sin(g.time*83),cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch);
+  const fx=F?F.zoom/max(1.08,ratio):min(1.72,1.99*sqrt(ratio))*(1-.105*clip(p.speed/26,0,1.5)+.065*clip(g.slow*4,0,1))/ratio,fy=fx*ratio;
   // Pull back a little at speed, and roll into turns.
   const reach=(ratio<.8?5.55:6.27)+1.25*g.closeCamera+(g.qte?1.5:.9*clip((p.speed-16)/16,0,1)*(p.ground?0:1));
-  const cr=cos(g.lean),sr=sin(g.lean),flatRight=[cy,0,-sy],flatUp=[sy*sp,cp,cy*sp],fwd=[sy*cp,-sp,cy*cp];
+  const roll=F?F.roll||0:g.lean,cr=cos(roll),sr=sin(roll),flatRight=[cy,0,-sy],flatUp=[sy*sp,cp,cy*sp],fwd=[sy*cp,-sp,cy*cp];
   const right=flatRight.map((v,i)=>v*cr-flatUp[i]*sr),up=flatUp.map((v,i)=>v*cr+flatRight[i]*sr);
-  const eye=[p.x-reach*fwd[0]+.85*cy*g.closeCamera,max(.53,p.y+1.72-reach*fwd[1]),p.z-reach*fwd[2]-.85*sy*g.closeCamera];
+  const eye=F?F.eye:[p.x-reach*fwd[0]+.85*cy*g.closeCamera,max(.53,p.y+1.72-reach*fwd[1]),p.z-reach*fwd[2]-.85*sy*g.closeCamera];
   if(!direct){targets(width,height);gl.bindFramebuffer(gl.FRAMEBUFFER,direct?null:target.draw)}
   gl.viewport(0,0,width,height);gl.clear(gl.DEPTH_BUFFER_BIT);
+  if(F?.city===false){gl.clearColor(.03,.022,.055,1);gl.clear(gl.COLOR_BUFFER_BIT)}else{
   gl.disable(gl.DEPTH_TEST);gl.disableVertexAttribArray(1);gl.disableVertexAttribArray(2);
   set(bg,eye,right,up,fwd,fx,fy);mood(bg,g);
-  gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);}
   gl.enable(gl.DEPTH_TEST);gl.enableVertexAttribArray(1);gl.enableVertexAttribArray(2);
-  set(main,eye,right,up,fwd,fx,fy);mood(main,g);gl.uniform2f(main.ink,0,0);gl.uniform1f(main.back,0);gl.uniform1f(main.rim,0);use(baked);gl.drawArrays(gl.TRIANGLES,0,n);
-  for(const b of blocks){
+  set(main,eye,right,up,fwd,fx,fy);mood(main,g);gl.uniform2f(main.ink,0,0);gl.uniform1f(main.back,0);gl.uniform1f(main.rim,0);use(baked);
+  if(two){
+   gl.uniform4fv(main.city,plan);gl.uniform1f(main.fine,rich?1:0);const lamp=F?.lamp;stageLamp=lamp||null;
+   gl.uniform4fv(main.lampAt,lamp||[0,0,0,0]);gl.uniform3fv(main.lampTint,F?.tint||[1,1,1]);gl.uniform3fv(main.ambient,F?.ambient||[1,1,1]);
+  }
+  const open=!F||F.city!==false;if(open)gl.drawArrays(gl.TRIANGLES,0,n);
+  if(open)for(const b of blocks){
    const dx=b.x-eye[0],dz=b.z-eye[2],fw=dx*sy+dz*cy;
    if(fw< -22||fw>175||abs(dx*cy-dz*sy)>max(0,fw)/fx+54)continue;
    let cut=false;
-   if(!b.park&&hypot(dx,dz)<23){
+   if(!F&&!b.park&&hypot(dx,dz)<23){
     for(let i=0;i<=10;i++){
      const t=i*.1,check={x:lerp(eye[0],p.x,t),z:lerp(eye[2],p.z,t)};
      if(inside(check,b,.03)&&lerp(eye[1],p.y+1,t)<b.h+.1){cut=true;break}
@@ -1044,7 +1206,7 @@ function renderer(canvas){
     else gl.drawArrays(gl.TRIANGLES,b.offset,b.count);
    }
   }
-  g.viewWidth=1/fx+.1;used=0;litUsed=0;view={eye,right,up};details(g);
+  g.viewWidth=1/fx+.1;used=0;litUsed=0;view={eye,right,up};if(F?.draw){g.lookX=sy;g.lookZ=cy;g.frustum=g.viewWidth;F.draw(g)}else details(g);
   use(animated);gl.bufferData(gl.ARRAY_BUFFER,stream.subarray(0,used),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,g.inkFrom);
   gl.uniform1f(main.rim,1);gl.drawArrays(gl.TRIANGLES,g.inkFrom,g.inkTo-g.inkFrom);gl.uniform1f(main.rim,0);
   // Outline everything that moves, like the inked cover art.
@@ -1054,13 +1216,18 @@ function renderer(canvas){
    gl.uniform1f(main.back,0);
   }
   if(litUsed){
-   set(shine,eye,right,up,fwd,fx,fy);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);gl.enableVertexAttribArray(3);
+   set(shine,eye,right,up,fwd,fx,fy);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ZERO,gl.ONE);gl.depthMask(false);gl.enableVertexAttribArray(3);
    gl.bindBuffer(gl.ARRAY_BUFFER,lightBuffer);gl.bufferData(gl.ARRAY_BUFFER,lit.subarray(0,litUsed),gl.DYNAMIC_DRAW);
    gl.vertexAttribPointer(0,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(2,2,gl.FLOAT,false,36,12);gl.vertexAttribPointer(1,3,gl.FLOAT,false,36,20);gl.vertexAttribPointer(3,1,gl.FLOAT,false,36,32);
    gl.drawArrays(gl.TRIANGLES,0,litUsed/9);
    gl.disableVertexAttribArray(3);gl.depthMask(true);gl.disable(gl.BLEND);
   }
-  if(!direct)finish(g,quad);
+  if(!direct){
+   // Where the sun or moon sits on screen, if it is ahead of us.
+   const S=[.0405,.158,.9866],z=S[0]*fwd[0]+S[1]*fwd[1]+S[2]*fwd[2],sx=.5+.5*fx*(S[0]*right[0]+S[1]*right[1]+S[2]*right[2])/z,sy2=.5+.5*fy*(S[0]*up[0]+S[1]*up[1]+S[2]*up[2])/z;
+   const k=rich&&z>.1&&open?clip(1.5-hypot(sx-.5,sy2-.5)*1.3,0,1)*(1-g.storm()*.9)*lerp(1,.55,g.night()):0;
+   finish(g,quad,k>.03?[sx,sy2,k]:null);
+  }
   return (q,h=0)=>{
    const x=q.x-eye[0],y=q.y+h-eye[1],z=q.z-eye[2];
    const depth=x*fwd[0]+y*fwd[1]+z*fwd[2];

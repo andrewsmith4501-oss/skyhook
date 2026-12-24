@@ -2,6 +2,8 @@
 // Three save slots, each its own entry, so one damaged save can never take the others with it.
 const slotCount=3,slotKey=n=>'skyhookSlot'+n;
 let slot=1,storageOK=true,profile=new Profile(),wins=0,gems=[],award=false;
+// What the story knows about you: choices made, and side stories finished (t_ and a name).
+const flag=k=>k.startsWith('t_')?(profile.helped?.(k.slice(2))?'a':undefined):profile.choices[k];
 function readSlot(n){
  let raw=null;try{raw=localStorage.getItem(slotKey(n))}catch{storageOK=false}
  if(!raw)return null;
@@ -11,9 +13,9 @@ function readSlot(n){
  }catch{return {n,broken:true}}
 }
 function saveStory(){
- const {cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone,mark,choices}=profile;
+ const {cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone,mark,choices}=profile,done=profile.tales;
  try{
-  localStorage.setItem(slotKey(slot),JSON.stringify({profile:{cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone,mark,choices,tale:2},wins,gems,at:Date.now()}));
+  localStorage.setItem(slotKey(slot),JSON.stringify({profile:{cleared,suit,skills,rep,tour,pages,seen,solo,jobs,jobsDone,mark,choices,tales:done,tale:3},wins,gems,at:Date.now()}));
   localStorage.setItem('skyhookSlot',slot);storageOK=true;
  }catch{storageOK=false}
 }

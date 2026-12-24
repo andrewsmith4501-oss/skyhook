@@ -25,25 +25,30 @@ function outfit(kit){
 function frontPage(head,sub,photo){
  return `<div class="ledger"><header>The Evening Ledger</header><h3>${head}</h3><em>${sub.replace(' By Vera Pike','<br>By Vera Pike')}</em>${photo?`<div class="shot"><i style="background-image:url(art/${photo}.jpg)"></i><u></u></div>`:''}</div>`;
 }
+// Side stories that are open and not finished yet.
+const waiting=()=>tales.filter(t=>profile.open(t)&&!profile.tales.includes(t.id));
+const stepsIn=c=>c.steps.filter(s=>suits2(s.when,profile.choices)).length;
 function hub(page='Story'){
  modal='hub';reset();el('home').hidden=true;el('display').hidden=true;el('dialog3').hidden=true;el('comic').hidden=true;heatGoal=.22;
  const h=el('hq');h.hidden=false;
- const c=episodes[selected],act=floor(selected/2),complete=page==='Result',final=selected===finalMission;
+ const c=chapterAt(selected),tale=selected>99,who=tale&&people[c.who],act=min(5,floor(selected/2)),complete=page==='Result',final=selected===finalMission;
  let content='';
  if(page==='Story'||complete){
-  const reward=(!complete&&selected<profile.cleared)||complete&&!award?'Mission cleared':'+1 skill point'+(selected%2?'  /  '+suits[act+1].name+' suit':'');
+  const reward=tale?(profile.tales.includes(c.id)&&!(complete&&award)?'Done':c.part===2?'+150 rep &nbsp;/&nbsp; '+who.perk[0]:'+150 rep'):(!complete&&selected<profile.cleared)||complete&&!award?'Mission cleared':'+1 skill point'+(selected%2?'  /  '+suits[act+1].name+' suit':'');
   const steps=episodes.map((v,i)=>`<button aria-label="Mission ${i+1} ${i>profile.cleared?'locked':v.title}" data-mission="${i}" ${i>profile.cleared?'disabled':''} class="${selected===i?'current':''}">${i>profile.cleared?lockIcon:(i<profile.cleared?'✓ ':'')+mission2(i)}</button>`).join('');
-  content=`<div class="feature"><div class="poster" style="--face:${faces[act]*25}%"><div class="stamp"><small>${actNames[act]} &nbsp; / &nbsp; ACT 0${act+1}</small>${bosses[act]}</div></div>
+  content=`<div class="feature"><div class="poster" style="${tale?`background:#151327 url(art/face-${c.who}.jpg) center 58%/cover`:`--face:${faces[act]*25}%`}"><div class="stamp"><small>${tale?'Part '+c.part+' of 2':actNames[act]+' &nbsp; / &nbsp; ACT 0'+(act+1)}</small>${tale?who.name:bosses[act]}</div></div>
   <div class="copy">
-  <div class="kicker">${complete?(final?'Campaign complete':'Mission clear'):'Mission '+mission2(selected)+' &nbsp; / &nbsp; '+c.district}</div>
+  <div class="kicker">${complete?(tale?who.name+' won’t forget it':final?'Campaign complete':'Mission clear'):(tale?'Side story':'Mission '+mission2(selected))+' &nbsp; / &nbsp; '+c.district}</div>
   <h2>${complete&&c.finale||(complete&&selected===5?'Lights on':c.title)}</h2>
   ${complete&&c.paper?frontPage(c.paper[0],c.paper[1]):''}
   <p>${complete?c.end:c.brief}</p>
   ${complete?'':'<p class="hint">'+c.hint+'</p>'}
-  <div class="reward">★ &nbsp;${reward}${complete?'':'&nbsp; • &nbsp;'+c.steps.filter(s=>!s.when||s.when[1]===profile.choices[s.when[0]]).length+' steps'}</div>
-  ${complete?'':'<div id="steps">'+steps+'</div>'}
+  ${complete&&tale&&c.part===2&&award?`<p class="hint"><b>${who.perk[0]}</b> unlocked: ${who.perk[1]}.</p>`:''}
+  ${complete&&award&&waiting().length?`<p class="hint">${[...new Set(waiting().map(t=>people[t.who].name))].slice(0,2).join(' and ')} could use a hand. Look under People.</p>`:''}
+  <div class="reward">★ &nbsp;${reward}${complete?'':'&nbsp; • &nbsp;'+stepsIn(c)+' steps'}</div>
+  ${complete||tale?'':'<div id="steps">'+steps+'</div>'}
   ${!complete&&profile.mark?.m===selected?'<button class="minor" id="fresh">Start this mission over</button>':''}
-  <button class="primary launch" id="launch">${!complete&&profile.mark?.m===selected?'Continue • step '+(profile.mark.s+1):complete?(final?'Free roam':'Next mission'):selected<profile.cleared?'Replay mission':'Start mission'} &nbsp; ▸</button>
+  <button class="primary launch" id="launch">${!complete&&profile.mark?.m===selected?'Continue • step '+(profile.mark.s+1):complete?(tale?'Back to people':final?'Free roam':'Next mission'):(tale?profile.tales.includes(c.id):selected<profile.cleared)?'Replay':tale?'Start':'Start mission'} &nbsp; ▸</button>
   </div></div>`;
  }else if(page==='Suits'){
   const k=suits[viewSuit],ready=viewSuit*2<=profile.cleared;
@@ -53,13 +58,20 @@ function hub(page='Story'){
    <div id="swatches">${suits.map((s,i)=>`<button aria-label="${s.name}" data-kit="${i}" style="background:linear-gradient(120deg,${colorHex(s.coat)} 65%,${colorHex(s.scarf)} 66%)" class="${i===viewSuit?'pick':''}">${i*2>profile.cleared?lockIcon:i===profile.suit?'✓':''}</button>`).join('')}</div>
    <button id="equip" class="primary launch" ${!ready||viewSuit===profile.suit?'disabled':''}>${!ready?'Locked':viewSuit===profile.suit?'Equipped':'Equip suit'}</button>
   </div></div>`;
+ }else if(page==='People'){
+  content=`<div id="skillsBody"><h2>People</h2><p>Everyone who knocks, and everyone who came. Their stories change yours.</p><div id="folk">${Object.entries(people).map(([k,q])=>{
+   const list=tales.map((t,i)=>({t,i})).filter(o=>o.t.who===k),done=list.filter(o=>profile.tales.includes(o.t.id)).length,met=list.some(o=>profile.cleared>=o.t.need);
+   return `<article class="${met?'':'lost'}"><i style="background-image:url(art/face-${k}.jpg)"></i><div><strong>${q.name}</strong><small>${q.role}</small><p>${met?q.mood[done]:'You’ll hear from them after mission '+list[0].t.need+'.'}</p>
+   ${met?list.map(({t,i})=>{const ok=profile.open(t),did=profile.tales.includes(t.id);return `<button class="minor ${ok&&!did?'go':''}" data-tale="${i}" ${ok?'':'disabled'}>${did||ok?'':lockIcon}<span>${did?'✓ ':''}${t.title}</span>${ok?'':'<em>'+(profile.cleared<t.need?'After mission '+t.need:'Finish part 1')+'</em>'}</button>`}).join(''):''}
+   <em class="perk ${done===2?'on':''}">★ ${q.perk[0]}: ${q.perk[1]}</em></div></article>`}).join('')}</div>
+  <h2 class="second">Casebook</h2><p>What Sam knows so far.</p><div id="cases">${casebook.filter(q=>profile.cleared>=q[0]).map(([n,ask,known,m,answer])=>`<article class="${profile.cleared>=m?'solved':''}"><strong>${ask}</strong><p>${known}</p>${profile.cleared>=m?`<b>${answer}</b>`:'<em>Still open</em>'}</article>`).join('')||'<p>Nothing yet. Somebody’s bound to knock.</p>'}</div></div>`;
  }else if(page==='City'){
   const next=4-profile.pages.length%4;
   content=`<div id="skillsBody"><h2>Contracts</h2><p>Finish these in free roam. A new one opens each time.</p>
   <div id="jobs">${profile.jobs.map(j=>{const c=contracts[j.id];return `<div><strong>${c[1]}</strong><span>${c[2]}</span><i><u style="width:${min(100,j.n/c[3]*100)}%"></u></i><em>${min(j.n,c[3])} / ${c[3]} &nbsp; +${c[4]} rep</em></div>`}).join('')}</div>
   <h2 class="second">Comic pages</h2><p>${profile.pages.length===pages.length?'You found every page. Read them in order, like a book.':profile.pages.length+' of '+pages.length+' found. They glow on rooftops across the city. Every fourth page is worth a skill point, '+next+' to go.'}</p>
   <div id="pages">${pages.map(q=>profile.pages.includes(q.id)?`<article><strong>${q.title}</strong><p>${q.text}</p></article>`:`<article class="lost"><strong>${lockIcon} Page ${q.id+1}</strong><p>${zones[zone(q)].toLowerCase().replace(/\b./g,m=>m.toUpperCase())}</p></article>`).join('')}</div>
-  <h2 class="second">Cutscenes</h2><div id="reels">${Object.keys(comics).filter(k=>profile.seen.includes(k)||profile.cleared>=(reelNames[k]?.[1]||+k.slice(6))).map(k=>`<button class="minor" data-reel="${k}">${reelNames[k]?.[0]||'Mission '+k.slice(6)}</button>`).join('')||'<p>None watched yet.</p>'}</div></div>`;
+  <h2 class="second">Cutscenes</h2><div id="reels">${Object.keys(comics).filter(k=>profile.seen.includes(k)||profile.cleared>=(reelNames[k]?.[1]||+k.slice(6)||99)).map(k=>{const t=tales.find(t=>k.startsWith(t.id));return `<button class="minor" data-reel="${k}">${t?t.title+(k===t.id?'':' • '+(k.endsWith('b')?'end':'middle')):reelNames[k]?.[0]||'Mission '+k.slice(6)}</button>`}).join('')||'<p>None watched yet.</p>'}</div></div>`;
  }else{
   const r=profile.rank,up=ranks[r+1],from=ranks[r][1],pct=up?(profile.rep-from)/(up[1]-from)*100:100;
   content=`<div id="skillsBody"><div class="skillHead"><h2>Skills</h2><button class="minor" id="refund" ${!profile.skills.length?'disabled':''}>Refund all</button></div>
@@ -73,12 +85,13 @@ function hub(page='Story'){
   }).join('')}</div>`).join('')}</div></div>`;
  }
  h.innerHTML=`<div id="hqWrap"><nav><button aria-label="Main menu" id="homeBtn"><svg viewBox="0 0 24 24"><path d="M11 3L2 12l9 9 3-3-4-4h12v-4H10l4-4z"/></svg></button>
- ${['Story','Suits','Skills','City'].map(s=>`<button class="${s===page||complete&&s==='Story'?'lit':''}" data-tab="${s}">${s}</button>`).join('')}
+ ${['Story','People','Suits','Skills','City'].map(s=>`<button class="${s===page&&!(tale&&s==='Story')||complete&&!tale&&s==='Story'||tale&&s==='People'&&(complete||page==='Story')?'lit':''}" data-tab="${s}">${s}${s==='People'&&waiting().length?`<sup>${waiting().length}</sup>`:''}</button>`).join('')}
  <span aria-label="${profile.points} skill points">★ ${profile.points}</span></nav>${content}
  ${storageOK?'':'<p>Storage unavailable. Progress lasts until you leave this page.</p>'}</div>`;
  h.scrollTop=0;el('homeBtn').onclick=goHome;
- for(const b of h.querySelectorAll('[data-tab]'))b.onclick=()=>{if(complete)selected=min(profile.cleared,finalMission);viewSuit=profile.suit;hub(b.dataset.tab)};
+ for(const b of h.querySelectorAll('[data-tab]'))b.onclick=()=>{if(complete||selected>99)selected=min(profile.cleared,finalMission);viewSuit=profile.suit;hub(b.dataset.tab)};
  for(const b of h.querySelectorAll('[data-mission]'))b.onclick=()=>{selected=+b.dataset.mission;hub()};
+ for(const b of h.querySelectorAll('[data-tale]'))b.onclick=()=>{selected=100+ +b.dataset.tale;hub()};
  for(const b of h.querySelectorAll('[data-kit]'))b.onclick=()=>{viewSuit=+b.dataset.kit;hub('Suits')};
  for(const b of h.querySelectorAll('[data-learn]'))b.onclick=()=>{
   const scroll=h.scrollTop;if(profile.buy(+b.dataset.learn)){note(520,1040,.2);saveStory();hub('Skills');h.scrollTop=scroll}
@@ -89,6 +102,7 @@ function hub(page='Story'){
  if(el('fresh'))el('fresh').onclick=()=>{profile.mark=null;saveStory();audio();begin('story')};
  if(el('launch'))el('launch').onclick=()=>{
   audio();
+  if(complete&&tale){selected=min(profile.cleared,finalMission);hub('People');return}
   if(complete){if(final)begin('roam');else{selected++;hub()}}
   else begin('story');
  };

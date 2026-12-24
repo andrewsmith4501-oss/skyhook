@@ -52,15 +52,19 @@ class Profile{
   this.pages=Array.isArray(data?.pages)?[...new Set(data.pages.filter(i=>pages[i]))]:[];
   this.seen=Array.isArray(data?.seen)?data.seen.filter(v=>typeof v==='string'):[];
   // The story was retold, so earlier viewings of the cutscenes don't count.
-  if(data?.tale!==2)this.seen=[];
+  if(data?.tale!==3)this.seen=[];
   this.solo=data?.solo===true;this.jobsDone=Number.isInteger(data?.jobsDone)?max(0,data.jobsDone):0;
   // Where to pick up an unfinished mission, and the choices made along the way.
-  this.mark=episodes[data?.mark?.m]&&data.mark.m<=this.cleared&&data.mark.s>0&&data.mark.s<episodes[data.mark.m].steps.length?{m:data.mark.m,s:data.mark.s}:null;
-  this.choices=Object.fromEntries(['rivet','sideband','echo','truth'].filter(k=>['a','b'].includes(data?.choices?.[k])).map(k=>[k,data.choices[k]]));
+  this.tales=Array.isArray(data?.tales)?[...new Set(data.tales.filter(id=>tales.some(t=>t.id===id)))]:[];
+  this.mark=Number.isInteger(data?.mark?.m)&&chapterAt(data.mark.m)&&(data.mark.m>99||data.mark.m<=this.cleared)&&data.mark.s>0&&data.mark.s<chapterAt(data.mark.m).steps.length?{m:data.mark.m,s:data.mark.s}:null;
+  this.choices=Object.fromEntries(['rivet','sideband','echo','truth','dinner','crown','witness','pike','name'].filter(k=>['a','b'].includes(data?.choices?.[k])).map(k=>[k,data.choices[k]]));
   this.jobs=Array.isArray(data?.jobs)?data.jobs.filter(j=>contracts[j?.id]&&Number.isFinite(j.n)).slice(0,3).map(({id,n})=>({id,n})):[];this.fill();
   if(Number.isInteger(data?.suit)&&data.suit>=0&&data.suit<suits.length&&data.suit*2<=this.cleared)this.suit=data.suit;
   if(Array.isArray(data?.skills))talents.forEach((_,i)=>{if(data.skills.includes(i))this.buy(i)});
  }
+ // Both halves of someone's story are done.
+ helped(who){return tales.every(t=>t.who!==who||this.tales.includes(t.id))}
+ open(t){return this.cleared>=t.need&&(t.part===1||this.tales.includes(t.who+1))}
  get race(){return this.tour?this.tour[this.tour.length-1]:0}
  get rank(){let r=0;ranks.forEach((v,i)=>{if(this.rep>=v[1])r=i});return r}
  get points(){return this.cleared+this.rank+floor(this.pages.length/4)-this.skills.length}
@@ -78,8 +82,10 @@ class Profile{
   if(!talents[i]||this.points<1||this.skills.includes(i)||(needs(i)>=0&&!this.skills.includes(needs(i))))return false;
   this.skills.push(i);return true;
  }
- finish(i){if(i!==this.cleared||!episodes[i])return false;this.cleared++;return true}
- apply(g){g.kit=suits[this.suit];g.p.kit=g.plain?street:g.kit;g.skills=new Set(this.skills)}
+ finish(i){
+  if(i>99){const id=tales[i-100].id;if(this.tales.includes(id))return false;this.tales.push(id);return true}
+  if(i!==this.cleared||!episodes[i])return false;this.cleared++;return true}
+ apply(g){g.kit=suits[this.suit];g.p.kit=g.plain?street:g.kit;g.skills=new Set(this.skills);g.perks=new Set(Object.keys(people).filter(k=>this.helped(k)));if(g.perks.has('jo'))g.focus=max(g.focus,50)}
 }
 // Keep street-level clues clear of the walls they lean against.
 function offWall(x,z){
@@ -89,12 +95,14 @@ function offWall(x,z){
  return dx<dz?[b.x+Math.sign(x-b.x)*(b.w+2.4),z]:[x,b.z+Math.sign(z-b.z)*(b.d+2.4)];
 }
 function missionPoint([x,z]){return point(x,level({x,z}),z)}
+// A step can wait on an earlier choice: [choice, value], or [choice, '!value'] for everyone else.
+const suits2=(w,past)=>!w||(typeof w[1]==='string'&&w[1][0]==='!'?past[w[0]]!==w[1].slice(1):past[w[0]]===w[1]);
 class Blackout extends Metro{
  // from: the step to pick up at. past: choices made earlier in the story.
  constructor(index,emit=()=>{},from=0,past={}){
-  super();this.emit=()=>{};this.index=index;this.chapter=episodes[index];this.past=past;this.isStory=true;this.spoke={};this.hideVictim=true;
-  this.enemies=[];this.steps=this.chapter.steps.filter(s=>!s.when||past[s.when[0]]===s.when[1]);this.part=min(from,this.steps.length-1);
-  this.bonus=index>7&&past.rivet==='b'?2:0;
+  super();this.emit=()=>{};this.index=index;this.chapter=chapterAt(index);this.isTale=index>99;this.past=past;this.isStory=true;this.spoke={};this.hideVictim=true;
+  this.enemies=[];this.steps=this.chapter.steps.filter(s=>suits2(s.when,past));this.part=min(from,this.steps.length-1);
+  this.bonus=index>7&&!this.isTale&&past.rivet==='b'?2:0;
   const here=this.placeOf(this.part),before=this.part?this.placeOf(this.part-1):missionPoint(this.chapter.start);
   this.beginPart();
   this.travel(dist(here,before)<2?point(before.x,before.y,before.z-6.5):before);
@@ -105,9 +113,9 @@ class Blackout extends Metro{
   const s=this.steps[i],q=s.at||s.to?.[s.to.length-1]||s.spots?.[0]||(i?null:this.chapter.start);
   return q?missionPoint(q):this.placeOf(i-1);
  }
- night(){return [.46,.72,.79,.86,.93,1,.95,1,.34,.08,.62,1][this.index]}
- power(){return this.index>5?1:this.index===5&&this.done?clip((4.5-this.next)/1.45,0,1):0}
- storm(){return [0,0,0,0,0,0,.85,1,0,0,0,1][this.index]}
+ night(){return this.chapter.night??[.46,.72,.79,.86,.93,1,.95,1,.34,.08,.62,1][this.index]}
+ power(){return this.isTale?this.chapter.power??1:this.index>5?1:this.index===5&&this.done?clip((4.5-this.next)/1.45,0,1):0}
+ storm(){return this.isTale?this.chapter.storm||0:[0,0,0,0,0,0,.85,1,0,0,0,1][this.index]}
  // Without the reel there is nothing to swing on.
  action(k,on){if(this.plain&&k!=='dodge'){if(on)this.emit('noreel');return}super.action(k,on)}
  get lift(){return this.steps?.[this.part]?.lift&&!this.done?this.site:null}
@@ -251,7 +259,9 @@ class Blackout extends Metro{
   super.step(dt);
   if(this.dead)return;
   const p=this.p,q=this.site,s=this.steps[this.part],d=dist(p,q),dy=abs(p.y-q.y);
-  if(this.done){if(this.next<(this.index===5?2.05:3.2)){this.finished=true;this.emit('debrief')}return}
+  // The first time you come face to face, the camera takes a moment.
+  if(this.boss&&!this.met&&d<12&&dy<2.5&&!this.done){this.met=true;this.p.queued=false;this.emit('meet',this.boss)}
+  if(this.done){this.yaw+=dt*.32;if(this.next<(this.index===5?2.05:3.2)){this.finished=true;this.emit('debrief')}return}
   if(this.objective){
    if(d<4.5&&dy<(this.roof?7:24)){
     this.spark(p,20,0x17ffe9);this.checkpoint++;
